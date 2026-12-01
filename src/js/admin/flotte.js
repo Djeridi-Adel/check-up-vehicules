@@ -52,6 +52,7 @@ export async function chargerFlotte(onEditer) {
   liste.innerHTML = '';
 
   tousLesVehicules.forEach(v => {
+    const ident = [v.numeroInventaire, v.immatriculation].filter(Boolean).join(' · ');
     const card = document.createElement('div');
     card.className = 'flotte-card';
     const estDisponible = v.disponible !== false;
@@ -61,7 +62,7 @@ card.innerHTML = `
     <span class="flotte-icone">${afficherIcone(v.icone)}</span>
     <div>
       <h3>${v.nom} ${estDisponible ? '' : '<span class="badge-indispo">🔧 En maintenance</span>'}</h3>
-      <p>${v.numero-inventaire} - ${v.immatriculation} — ${v.type}</p>
+      <p>${ident}${v.type ? ' — ' + v.type : ''}</p>
     </div>
   </div>
   <div class="flotte-card-actions">
