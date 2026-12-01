@@ -118,27 +118,23 @@ async function chargerVehicules() {
     listeVehicules.innerHTML = '';
 
     snapshot.forEach(doc => {
-
-    const v    = doc.data();
-    const estDisponible = v.disponible !== false;
-  const card = document.createElement('div');
-  card.className = `vehicule-card ${estDisponible ? '' : 'vehicule-card-indispo'}`;
-  card.innerHTML = `
-    <div class="vehicule-icon">${afficherIcone(v.icone)}</div>
-    <div class="vehicule-info">
-      <h3>${v.nom}</h3>
-      <p>${v.immatriculation} — ${v.type}</p>
-      ${estDisponible ? '' : '<p class="indispo-label">🔧 En maintenance</p>'}
-    </div>
-  `;
-  if (estDisponible) {
-    card.addEventListener('click', (e) => {
-  e.stopPropagation();
-  selectionnerVehicule(doc.id, v);
-});
-  }
-  listeVehicules.appendChild(card);
-});
+      const v             = doc.data();
+      const estDisponible = v.disponible !== false;
+      const card          = document.createElement('div');
+      card.className = `vehicule-card ${estDisponible ? '' : 'vehicule-card-indispo'}`;
+      card.innerHTML = `
+        <div class="vehicule-icon">${afficherIcone(v.icone)}</div>
+        <div class="vehicule-info">
+          <h3>${v.nom}</h3>
+          <p>${[identifiantVehicule(v), v.type].filter(Boolean).join(' — ')}</p>
+          ${estDisponible ? '' : '<p class="indispo-label">🔧 En maintenance</p>'}
+        </div>
+      `;
+      if (estDisponible) {
+        card.addEventListener('click', () => selectionnerVehicule(doc.id, v));
+      }
+      listeVehicules.appendChild(card);
+    });
 
   } catch (error) {
     listeVehicules.innerHTML = `
@@ -581,7 +577,8 @@ async function envoyerCheckup(btnEnvoi) {
   btnEnvoi.textContent = 'Envoi en cours...';
 
   try {
-    const checkupId = `${vehiculeSelectionne.id}-${Date.now()}`;
+    const checkupId   = `${vehiculeSelectionne.id}-${Date.now()}`;
+    const identifiant = identifiantVehicule(vehiculeSelectionne);
 
     // Seules les photos des points encore en anomalie sont envoyées
     const aEnvoyer = Object.entries(photos).filter(([point, liste]) =>
@@ -609,7 +606,7 @@ async function envoyerCheckup(btnEnvoi) {
     const checkupRef = await addDoc(collection(db, 'checkups'), {
       vehiculeId:      vehiculeSelectionne.id,
       vehiculeNom:     vehiculeSelectionne.nom,
-      immatriculation: vehiculeSelectionne.immatriculation,
+      immatriculation: identifiant, // "n° d'inventaire · immatriculation" (la plaque est facultative)
       resultats,
       agentMail,
       date:            serverTimestamp()
@@ -620,13 +617,13 @@ async function envoyerCheckup(btnEnvoi) {
       checkupRef.id,
       vehiculeSelectionne.id,
       vehiculeSelectionne.nom,
-      vehiculeSelectionne.immatriculation,
+      identifiant,
       resultats,
       agentMail
     );
 
     if (recapVehicule) recapVehicule.textContent =
-      `Véhicule : ${vehiculeSelectionne.nom} — ${vehiculeSelectionne.immatriculation}`;
+      `Véhicule : ${vehiculeSelectionne.nom}${identifiant ? ' — ' + identifiant : ''}`;
     if (recapHeure) recapHeure.textContent =
       `Heure : ${new Date().toLocaleTimeString('fr-FR')}`;
     if (headerTitle) headerTitle.textContent = 'Check-up véhicule';
@@ -735,7 +732,10 @@ function afficherIcone(icone) {
   }
   return icone;
 }
-
+// "Inv.1114 · AB-123-CD", ou seulement le numéro quand il n'y a pas de plaque
+function identifiantVehicule(v) {
+  return [v.numeroInventaire, v.immatriculation].filter(Boolean).join(' · ');
+}
 // ============================================
 // INITIALISATION
 // ============================================

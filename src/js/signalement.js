@@ -59,15 +59,15 @@ async function chargerVehicules() {
     const snapshot = await getDocs(collection(db, 'vehicules'));
     selectVehicule.innerHTML = '<option value="">Sélectionne un véhicule</option>';
     snapshot.forEach(doc => {
-      const v      = doc.data();
+      const v             = doc.data();
       const estDisponible = v.disponible !== false;
-      const option = document.createElement('option');
-      option.value = doc.id;
+      const ident         = [v.numeroInventaire, v.immatriculation].filter(Boolean).join(' · ');
+      const libelle       = `${v.nom}${ident ? ' — ' + ident : ''}`;
+      const option        = document.createElement('option');
+      option.value        = doc.id;
       option.setAttribute('data-nom', v.nom);
-      option.setAttribute('data-immat', v.immatriculation);
-      option.textContent = estDisponible
-      ? `${v.nom} — ${v.immatriculation}`
-      : `🔧 ${v.nom} - ${v.immatriculation} (En maintenance)`;
+      option.setAttribute('data-immat', ident);
+      option.textContent  = estDisponible ? libelle : `🔧 ${libelle} (En maintenance)`;
       if (!estDisponible) option.disabled = true;
       selectVehicule.appendChild(option);
     });

@@ -5,6 +5,7 @@ import {
   updateDoc,
   doc
 } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore.js";
+import { lierSiCorrespondance } from '../parc.js';
 
 let vehiculeEnEdition = null;
 
@@ -78,16 +79,20 @@ export function ouvrirModale(vehiculeId, tousLesVehicules) {
   if (vehiculeId) {
     const v = tousLesVehicules.find(v => v.id === vehiculeId);
     if (v) {
-      document.getElementById('v-nom').value   = v.nom;
-      document.getElementById('v-immat').value = v.immatriculation;
-      document.getElementById('v-type').value  = v.type;
+      // Anciens véhicules : le numéro d'inventaire était dans le champ immatriculation ("Inv.1118")
+      const dansImmat  = !v.numeroInventaire && /^inv/i.test((v.immatriculation || '').trim());
+      document.getElementById('v-nom').value               = v.nom;
+      document.getElementById('v-numero-inventaire').value = dansImmat ? v.immatriculation : (v.numeroInventaire || '');
+      document.getElementById('v-immat').value             = dansImmat ? '' : (v.immatriculation || '');
+      document.getElementById('v-type').value              = v.type;
       selectionnerIcone(v.icone || '🚗');
       genererEditorCheckpoints(v.checkpoints);
     }
   } else {
-    document.getElementById('v-nom').value   = '';
-    document.getElementById('v-immat').value = '';
-    document.getElementById('v-type').value  = 'VL thermique';
+    document.getElementById('v-nom').value               = '';
+    document.getElementById('v-numero-inventaire').value = '';
+    document.getElementById('v-immat').value             = '';
+    document.getElementById('v-type').value              = 'VL thermique';
     selectionnerIcone('🚗');
     genererEditorCheckpoints(TEMPLATES_CHECKPOINTS['VL thermique']);
   }
@@ -232,13 +237,14 @@ function attacherSupprPoint(row) {
 
 function initSauvegarder(tousLesVehicules, onSauvegarde) {
   document.getElementById('btn-sauvegarder').addEventListener('click', async () => {
-    const nom   = document.getElementById('v-nom').value.trim();
-    const immat = document.getElementById('v-immat').value.trim();
-    const type  = document.getElementById('v-type').value;
-    const icone = document.getElementById('v-icone').value;
+    const nom        = document.getElementById('v-nom').value.trim();
+    const inventaire = document.getElementById('v-numero-inventaire').value.trim();
+    const immat      = document.getElementById('v-immat').value.trim();
+    const type       = document.getElementById('v-type').value;
+    const icone      = document.getElementById('v-icone').value;
 
-    if (!nom || !immat) {
-      alert('Le nom et l\'immatriculation sont obligatoires.');
+    if (!nom || !inventaire) {
+      alert('Le nom et le numéro d\'inventaire sont obligatoires (l\'immatriculation est facultative).');
       return;
     }
 
@@ -262,12 +268,16 @@ function initSauvegarder(tousLesVehicules, onSauvegarde) {
     btnSauvegarder.textContent = 'Sauvegarde...';
 
     try {
-      const data = { nom, immatriculation: immat, type, icone, checkpoints };
+      const data = { nom, immatriculation: immat, numeroInventaire: inventaire, type, icone, checkpoints };
+
       if (vehiculeEnEdition) {
         await updateDoc(doc(db, 'vehicules', vehiculeEnEdition), data);
       } else {
-        await addDoc(collection(db, 'vehicules'), data);
+        const ref   = await addDoc(collection(db, 'vehicules'), data);
+        const fiche = await lierSiCorrespondance(ref.id, { numeroInventaire: inventaire, immatriculation: immat });
+        if (fiche) alert(`Véhicule lié à la fiche du parc « ${fiche} ».`);
       }
+
       fermerModale();
       onSauvegarde();
     } catch (error) {

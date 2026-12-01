@@ -1,7 +1,15 @@
+// src/js/admin/tableau-parc.js
+// Page "Parc auto & cellules" : véhicules et cellules côte à côte,
+// avec filtres (famille, statut, recherche) sur la colonne véhicules.
+
 import {
   listerObjets,
+  listerVehiculesCheckup,
   basculerDisponibilite,
   modifierVehicule,
+  lierVehicule,
+  delierVehicule,
+  correspondent,
   supprimerObjet,
   estDisponible,
   immobilisationEnCours,
@@ -34,10 +42,11 @@ const CONFIG = {
 
 const SANS_FAMILLE = "__sans_famille__";
 
-let objets        = { vehicule: [], cellule: [] };
-let colonneActive = "vehicule"; // utilisé uniquement sur mobile
+let objets           = { vehicule: [], cellule: [] };
+let checkupVehicules = []; // véhicules de la liste du check-up, pour proposer les liens
+let colonneActive    = "vehicule"; // utilisé uniquement sur mobile
 // Filtres de la colonne véhicules, conservés d'un affichage à l'autre
-let filtres       = { famille: "", statut: "", recherche: "" };
+let filtres          = { famille: "", statut: "", recherche: "" };
 
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => (
   { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]
@@ -79,7 +88,7 @@ function filtrerVehicules() {
     if (filtres.statut === "indispo" && dispo) return false;
 
     if (recherche) {
-      const texte = `${o.nom || ""} ${o.immatriculation || ""}`.toLowerCase();
+      const texte = `${o.nom || ""} ${o.numeroInventaire || ""} ${o.immatriculation || ""}`.toLowerCase();
       if (!texte.includes(recherche)) return false;
     }
     return true;
@@ -108,7 +117,7 @@ function creerBarreFiltres(col) {
       <option value="dispo"${filtres.statut === "dispo" ? " selected" : ""}>✅ Disponibles</option>
       <option value="indispo"${filtres.statut === "indispo" ? " selected" : ""}>🔧 Indisponibles</option>
     </select>
-    <input type="search" class="tp-filtre-recherche" placeholder="Rechercher un nom ou une immatriculation" value="${esc(filtres.recherche)}">
+    <input type="search" class="tp-filtre-recherche" placeholder="Rechercher un nom ou un numéro" value="${esc(filtres.recherche)}">
     <button type="button" class="tp-filtre-reset">✕ Réinitialiser les filtres</button>
   `;
 
@@ -147,11 +156,13 @@ export async function chargerTableauParc() {
 
   conteneur.innerHTML = '<p class="loading">Chargement...</p>';
   try {
-    const [vehicules, cellules] = await Promise.all([
+    const [vehicules, cellules, checkup] = await Promise.all([
       listerObjets("vehicule"),
-      listerObjets("cellule")
+      listerObjets("cellule"),
+      listerVehiculesCheckup()
     ]);
-    objets = { vehicule: vehicules, cellule: cellules };
+    objets           = { vehicule: vehicules, cellule: cellules };
+    checkupVehicules = checkup;
     rendre();
   } catch (e) {
     console.error(e);
@@ -251,7 +262,7 @@ function creerLigne(type, o, annee) {
   const enCours = immobilisationEnCours(o);
   const jours   = joursImmobilises(o, annee);
   const sousTitre = type === "vehicule"
-    ? [o.immatriculation, familleDe(o)].filter(Boolean).join(" — ")
+    ? [o.numeroInventaire, o.immatriculation, familleDe(o)].filter(Boolean).join(" — ")
     : (o.adresse || "");
 
   const row = document.createElement("div");
@@ -260,6 +271,7 @@ function creerLigne(type, o, annee) {
     <a class="tp-row-info" href="${cfg.fiche}${o.id}">
       <strong>${esc(o.nom)}</strong>
       ${sousTitre ? `<span>${esc(sousTitre)}</span>` : ""}
+      ${type === "vehicule" && o.vehiculeCheckupId ? '<span class="tp-lie">🔗 dans le check-up</span>' : ""}
       <span class="tp-jours">${jours} j en ${annee}${enCours ? " · depuis le " + fmtDate(enCours) : ""}</span>
     </a>
     <button type="button" class="btn-toggle-dispo ${dispo ? "btn-toggle-dispo-on" : "btn-toggle-dispo-off"}">
@@ -269,7 +281,7 @@ function creerLigne(type, o, annee) {
 
   row.querySelector(".btn-toggle-dispo").addEventListener("click", () => basculerRapide(type, o));
 
-    if (type === "vehicule") {
+  if (type === "vehicule") {
     const modifier = document.createElement("button");
     modifier.type = "button";
     modifier.className = "btn-edit";
@@ -304,17 +316,47 @@ function creerLigne(type, o, annee) {
 // MODIFICATION D'UN VÉHICULE (formulaire dans la ligne)
 // ============================================
 function ouvrirEdition(row, o) {
+  // Anciennes fiches : le numéro d'inventaire était saisi dans le champ immatriculation
+  // ("Inv.1114"). On le range dans le bon champ ; il n'est enregistré qu'au clic sur Enregistrer.
+  const dansImmat     = !o.numeroInventaire && /^inv/i.test((o.immatriculation || "").trim());
+  const valInventaire = dansImmat ? o.immatriculation : (o.numeroInventaire || "");
+  const valImmat      = dansImmat ? "" : (o.immatriculation || "");
+
+  // Véhicules du check-up proposés : ceux qui ne sont liés à aucune autre fiche
+  const prisParAutres = new Set(
+    objets.vehicule.filter((x) => x.id !== o.id).map((x) => x.vehiculeCheckupId).filter(Boolean)
+  );
+  const options = checkupVehicules
+    .filter((c) => !prisParAutres.has(c.id))
+    .map((c) => {
+      const meme = !o.vehiculeCheckupId && correspondent(o, c);
+      const ref  = [c.numeroInventaire, c.immatriculation].filter(Boolean).join(" · ");
+      return `<option value="${c.id}"${c.id === o.vehiculeCheckupId ? " selected" : ""}>` +
+        `${esc(c.nom)}${ref ? " — " + esc(ref) : ""}${meme ? " (correspond)" : ""}` +
+        `</option>`;
+    })
+    .join("");
+
   row.classList.add("edition");
   row.innerHTML = `
     <div class="tp-edit-form">
       <label class="fiche-field">Nom
         <input type="text" class="tp-edit-nom" value="${esc(o.nom)}">
       </label>
-      <label class="fiche-field">Immatriculation / n° d'inventaire
-        <input type="text" class="tp-edit-immat" value="${esc(o.immatriculation)}">
+      <label class="fiche-field">Numéro d'inventaire
+        <input type="text" class="tp-edit-inventaire" value="${esc(valInventaire)}">
+      </label>
+      <label class="fiche-field">Immatriculation (facultatif)
+        <input type="text" class="tp-edit-immat" value="${esc(valImmat)}">
       </label>
       <label class="fiche-field">Type (famille)
         <input type="text" class="tp-edit-type" list="tp-familles" value="${esc(o.type)}">
+      </label>
+      <label class="fiche-field">Véhicule du check-up lié
+        <select class="tp-edit-lien">
+          <option value="">— Aucun (hors check-up) —</option>
+          ${options}
+        </select>
       </label>
       <div class="tp-edit-actions">
         <button type="button" class="btn-ajouter tp-edit-valider">Enregistrer</button>
@@ -323,26 +365,47 @@ function ouvrirEdition(row, o) {
     </div>
   `;
 
-  const inputNom   = row.querySelector(".tp-edit-nom");
-  const inputImmat = row.querySelector(".tp-edit-immat");
-  const inputType  = row.querySelector(".tp-edit-type");
-  const btnValider = row.querySelector(".tp-edit-valider");
+  const inputNom        = row.querySelector(".tp-edit-nom");
+  const inputInventaire = row.querySelector(".tp-edit-inventaire");
+  const inputImmat      = row.querySelector(".tp-edit-immat");
+  const inputType       = row.querySelector(".tp-edit-type");
+  const selectLien      = row.querySelector(".tp-edit-lien");
+  const btnValider      = row.querySelector(".tp-edit-valider");
 
   async function enregistrer() {
     const nom             = inputNom.value.trim();
+    const inventaire      = inputInventaire.value.trim();
     const immatriculation = inputImmat.value.trim();
     const famille         = inputType.value.trim();
+    const nouveauLien     = selectLien.value || null;
 
     if (!nom) {
       alert("Le nom est obligatoire.");
       return;
     }
+    if (!inventaire) {
+      alert("Le numéro d'inventaire est obligatoire (l'immatriculation est facultative).");
+      return;
+    }
 
     btnValider.disabled = true;
     try {
-      const synchro = await modifierVehicule(o, { nom, immatriculation, type: famille });
+      // 1. Lien avec le check-up (d'abord, pour que la synchro suivante vise le bon véhicule)
+      if (nouveauLien !== (o.vehiculeCheckupId || null)) {
+        if (nouveauLien) await lierVehicule(o, nouveauLien);
+        else await delierVehicule(o);
+      }
+
+      // 2. Identité du véhicule (répercutée sur le véhicule du check-up lié)
+      const synchro = await modifierVehicule(o, {
+        nom,
+        immatriculation,
+        numeroInventaire: inventaire,
+        type: famille
+      });
       o.nom = nom;
       o.immatriculation = immatriculation;
+      o.numeroInventaire = inventaire;
       o.type = famille;
 
       if (synchro === false) {
@@ -370,7 +433,6 @@ function ouvrirEdition(row, o) {
   inputNom.focus();
   inputNom.select();
 }
-
 
 // ============================================
 // BASCULE RAPIDE (date du jour)

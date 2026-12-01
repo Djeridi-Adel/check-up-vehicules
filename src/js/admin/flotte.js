@@ -61,7 +61,7 @@ card.innerHTML = `
     <span class="flotte-icone">${afficherIcone(v.icone)}</span>
     <div>
       <h3>${v.nom} ${estDisponible ? '' : '<span class="badge-indispo">🔧 En maintenance</span>'}</h3>
-      <p>${v.numeroInventaire} - ${v.immatriculation} — ${v.type}</p>
+      <p>${v.numero-inventaire} - ${v.immatriculation} — ${v.type}</p>
     </div>
   </div>
   <div class="flotte-card-actions">

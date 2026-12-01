@@ -72,8 +72,7 @@ function rendreResume() {
     (i.nature === "reparation" && i.date.startsWith(String(annee))) ||
     (i.nature === "panne" && i.reparee && (i.dateReparation || "").startsWith(String(annee)))
     ).length;
-  const sousTitre  = objet.immatriculation || objet.adresse || "";
-
+    const sousTitre  = [objet.numeroInventaire, objet.immatriculation].filter(Boolean).join(" — ") || objet.adresse || "";
   const el = document.getElementById("fiche-resume");
   el.innerHTML = `
     <div class="fiche-resume-head">
