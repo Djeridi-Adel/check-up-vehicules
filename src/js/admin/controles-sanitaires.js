@@ -1,137 +1,207 @@
 // src/js/admin/controles-sanitaires.js
+// Historique des contrôles sanitaires + suivi des anomalies (statuts + report sur la fiche cellule).
+// Remplace l'ancien onglet « Pannes sanitaires ».
 
 import { db } from "../firebase.js";
 import {
-  collection,
-  getDocs,
-  deleteDoc,
-  doc,
-  query,
-  orderBy
+  collection, getDocs, doc, updateDoc, deleteDoc, query, orderBy, limit
 } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore.js";
+import { ajouterIntervention, dateVersISO } from "../parc.js";
 
-let controlesListe = null;
-let filtreSite = null;
+const STATUTS = {
+  signale:  { label: "🔴 À traiter",        couleur: "#c0392b", fond: "#fdecea" },
+  pris:     { label: "🟠 Pris en compte",   couleur: "#b9770e", fond: "#fff4e0" },
+  atelier:  { label: "🔧 Demande atelier",  couleur: "#1f6fb2", fond: "#e8f1fb" },
+  resolu:   { label: "🟢 Résolu",           couleur: "#1e7e34", fond: "#e6f4ea" }
+};
 
-function getElements() {
-  return {
-    liste: document.getElementById("controles-liste"),
-    filtreSiteSelect: document.getElementById("filtre-controle-site")
-  };
-}
+let controles = [];
 
-function formatDate(timestamp) {
-  if (!timestamp || !timestamp.toDate) return "—";
-  return timestamp.toDate().toLocaleString("fr-FR", {
-    day: "2-digit", month: "2-digit", year: "numeric",
-    hour: "2-digit", minute: "2-digit"
+const esc = (s) => String(s ?? "").replace(/[&<>"']/g, c =>
+  ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+
+const dateDe = (c) => (c.date && c.date.toDate) ? c.date.toDate() : null;
+const fmt = (d) => d ? d.toLocaleDateString("fr-FR") + " " +
+  d.toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" }) : "—";
+
+// Liste des points « à suivre » d'un contrôle : cases ⚠️ + dysfonctionnements libres
+function anomaliesDe(c) {
+  const liste = [];
+  Object.entries(c.resultats || {}).forEach(([itemId, r]) => {
+    if (r && (r.statut === "anomalie" || r.statut === "manquant")) {
+      liste.push({
+        cle: itemId,
+        titre: r.label || itemId,
+        detail: r.detail || "",
+        photoUrl: r.photoUrl || null
+      });
+    }
   });
+  (c.dysfonctionnements || []).forEach((d, i) => {
+    liste.push({
+      cle: "dys-" + i,
+      titre: "Dysfonctionnement",
+      detail: d.description || "",
+      photoUrl: d.photoUrl || null
+    });
+  });
+  return liste.map(a => ({ ...a, suivi: (c.suivi && c.suivi[a.cle]) || { statut: "signale" } }));
 }
 
-function compterAlertes(resultats) {
-  return Object.values(resultats || {}).filter(
-    (r) => r.statut === "anomalie" || r.statut === "manquant"
-  ).length;
+async function charger() {
+  const snap = await getDocs(query(collection(db, "controles"), orderBy("date", "desc"), limit(150)));
+  controles = snap.docs.map(d => ({ id: d.id, ...d.data() }));
+  remplirFiltre();
+  afficher();
 }
 
-function rendreListe() {
-  const el = getElements();
-  const controles = filtreSite
-    ? controlesListe.filter((c) => c.siteId === filtreSite)
-    : controlesListe;
+function remplirFiltre() {
+  const sel = document.getElementById("filtre-controle-site");
+  if (!sel) return;
+  const courant = sel.value;
+  const noms = [...new Set(controles.map(c => c.siteNom).filter(Boolean))].sort();
+  sel.innerHTML = `<option value="">Toutes les cellules</option>
+    <option value="__a_traiter">⚠️ Anomalies à traiter</option>` +
+    noms.map(n => `<option value="${esc(n)}">${esc(n)}</option>`).join("");
+  sel.value = courant;
+  sel.onchange = afficher;
+}
 
-  if (controles.length === 0) {
-    el.liste.innerHTML = `<p class="loading">Aucun contrôle enregistré.</p>`;
+function afficher() {
+  const zone = document.getElementById("controles-liste");
+  if (!zone) return;
+  const filtre = document.getElementById("filtre-controle-site")?.value || "";
+
+  let vue = controles;
+  if (filtre === "__a_traiter") {
+    vue = controles.filter(c => anomaliesDe(c).some(a => a.suivi.statut !== "resolu"));
+  } else if (filtre) {
+    vue = controles.filter(c => c.siteNom === filtre);
+  }
+
+  if (!vue.length) {
+    zone.innerHTML = `<p class="loading">Aucun contrôle.</p>`;
     return;
   }
-
-  el.liste.innerHTML = controles.map((c) => {
-    const nbAlertes = compterAlertes(c.resultats) + (c.dysfonctionnements || []).length;
-    const detailPoints = Object.values(c.resultats || {}).map((r) => {
-      let badge = "";
-      if (r.statut === "ok" || r.statut === "suffisant") badge = `<span class="badge badge-actif">${r.label}</span>`;
-      else if (r.statut === "recharge") badge = `<span class="badge" style="background:#fff3e0;color:#e65100;">${r.label} — rechargé</span>`;
-      else badge = `<span class="badge badge-inactif">${r.label} — ${r.statut === "manquant" ? "manquant" : "anomalie"}</span>`;
-      return badge;
-    }).join(" ");
-
-    const dysfonctionnementsHtml = (c.dysfonctionnements || []).length > 0
-      ? `
-        <div class="controle-dysfonctionnements">
-          <p class="controle-dysfonctionnements-titre">🔧 Dysfonctionnements signalés :</p>
-          ${c.dysfonctionnements.map((d) => `
-            <div class="controle-dysfonctionnement-item">
-              ${d.photoUrl ? `<a href="${d.photoUrl}" target="_blank">📷</a>` : ""}
-              <span>${d.description}</span>
-            </div>
-          `).join("")}
-        </div>
-      `
-      : "";
-
-    return `
-      <div class="controle-card">
-        <div class="controle-card-header">
-          <h3>${c.siteNom}</h3>
-          <span class="badge ${nbAlertes > 0 ? "badge-inactif" : "badge-actif"}">
-            ${nbAlertes > 0 ? `⚠️ ${nbAlertes} point(s) à traiter` : "✅ RAS"}
-          </span>
-        </div>
-        <p class="controle-meta">${formatDate(c.date)} — ${c.agentMail || "agent inconnu"}</p>
-        <div class="controle-photos">
-          ${c.photoAvantUrl ? `<a href="${c.photoAvantUrl}" target="_blank">📷 Avant</a>` : ""}
-          ${c.photoApresUrl ? `<a href="${c.photoApresUrl}" target="_blank">📷 Après</a>` : ""}
-        </div>
-        <div class="controle-points">${detailPoints}</div>
-        ${dysfonctionnementsHtml}
-        <button type="button" class="btn-supprimer-controle" data-id="${c.id}">🗑 Supprimer</button>
-      </div>
-    `;
-  }).join("");
-
-  el.liste.querySelectorAll(".btn-supprimer-controle").forEach((btn) => {
-    btn.addEventListener("click", () => confirmerSuppressionControle(btn.dataset.id));
-  });
+  zone.innerHTML = vue.map(carte).join("");
 }
 
-async function confirmerSuppressionControle(controleId) {
-  if (!confirm("Supprimer définitivement ce contrôle ? (les photos resteront sur Cloudinary)")) return;
+function carte(c) {
+  const anos = anomaliesDe(c);
+  const ouvertes = anos.filter(a => a.suivi.statut !== "resolu").length;
+  const badge = !anos.length
+    ? `<span class="tag-ras" style="background:#e6f4ea;color:#1e7e34;padding:3px 8px;border-radius:6px;font-size:.8rem">✅ RAS</span>`
+    : ouvertes
+      ? `<span style="background:#fdecea;color:#c0392b;padding:3px 8px;border-radius:6px;font-size:.8rem">⚠️ ${ouvertes} point(s) à traiter</span>`
+      : `<span style="background:#e6f4ea;color:#1e7e34;padding:3px 8px;border-radius:6px;font-size:.8rem">🟢 Tout résolu</span>`;
+
+  const photos = [
+    c.photoAvantUrl ? `<a href="${esc(c.photoAvantUrl)}" target="_blank">📷 Avant</a>` : "",
+    c.photoApresUrl ? `<a href="${esc(c.photoApresUrl)}" target="_blank">📷 Après</a>` : ""
+  ].filter(Boolean).join(" &nbsp; ");
+
+  const bloc = anos.map(a => ligneAnomalie(c, a)).join("");
+
+  return `
+  <div class="controle-card" style="background:#fff;border-radius:12px;padding:14px 16px;margin-bottom:12px;box-shadow:0 1px 4px rgba(0,0,0,.08)">
+    <div style="display:flex;justify-content:space-between;gap:8px;align-items:center">
+      <strong style="color:#5B2D8E">${esc(c.siteNom)}</strong>${badge}
+    </div>
+    <div style="color:#666;font-size:.85rem;margin:4px 0">${fmt(dateDe(c))} — ${esc(c.agentMail || "agent inconnu")}</div>
+    <div style="font-size:.85rem;margin-bottom:6px">${photos}</div>
+    ${bloc}
+    <button type="button" data-act="suppr-controle" data-id="${c.id}"
+      style="margin-top:8px;background:#fff;border:1px solid #c0392b;color:#c0392b;border-radius:6px;padding:6px 10px;cursor:pointer">🗑️ Supprimer</button>
+  </div>`;
+}
+
+function ligneAnomalie(c, a) {
+  const s = STATUTS[a.suivi.statut] || STATUTS.signale;
+  const photo = a.photoUrl ? ` <a href="${esc(a.photoUrl)}" target="_blank">📷</a>` : "";
+  const reporte = a.suivi.reporte
+    ? `<span style="font-size:.8rem;color:#5B2D8E">✔ reporté sur la fiche</span>`
+    : `<button type="button" data-act="reporter" data-id="${c.id}" data-cle="${esc(a.cle)}" style="${btn("#5B2D8E")}">➡️ Reporter sur la fiche</button>`;
+
+  const b = (statut, txt) => a.suivi.statut === statut ? "" :
+    `<button type="button" data-act="statut" data-statut="${statut}" data-id="${c.id}" data-cle="${esc(a.cle)}" style="${btn(STATUTS[statut].couleur)}">${txt}</button>`;
+
+  return `
+  <div style="background:${s.fond};border-left:4px solid ${s.couleur};border-radius:8px;padding:10px;margin:8px 0">
+    <div style="display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap">
+      <strong>${esc(a.titre)}${photo}</strong>
+      <span style="color:${s.couleur};font-size:.85rem;font-weight:600">${s.label}</span>
+    </div>
+    ${a.detail ? `<div style="font-size:.9rem;margin:4px 0">${esc(a.detail)}</div>` : ""}
+    <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:6px">
+      ${b("pris", "Pris en compte")}${b("atelier", "Demande atelier")}${b("resolu", "Résolu")}${reporte}
+    </div>
+  </div>`;
+}
+
+const btn = (col) =>
+  `background:#fff;border:1px solid ${col};color:${col};border-radius:6px;padding:5px 9px;font-size:.8rem;cursor:pointer`;
+
+async function majSuivi(controleId, cle, patch) {
+  const c = controles.find(x => x.id === controleId);
+  const suivi = { ...(c.suivi || {}) };
+  suivi[cle] = { ...(suivi[cle] || { statut: "signale" }), ...patch, maj: new Date().toISOString() };
+  await updateDoc(doc(db, "controles", controleId), { suivi });
+  c.suivi = suivi;
+}
+
+async function reporter(controleId, cle) {
+  const c = controles.find(x => x.id === controleId);
+  const a = anomaliesDe(c).find(x => x.cle === cle);
+  if (!a || !c.siteId) return;
+
+  const description = prompt("Description de la panne sur la fiche :",
+    a.detail ? `${a.titre} — ${a.detail}` : a.titre);
+  if (description === null) return;
+
+  const d = dateDe(c) || new Date();
+  await ajouterIntervention({
+    type: "cellule",
+    objetId: c.siteId,
+    nature: "panne",
+    date: dateVersISO(d),
+    description: description.trim() || a.titre,
+    extra: {
+      source: "controle",
+      controleId,
+      heure: d.toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" }),
+      photoUrls: a.photoUrl ? [a.photoUrl] : [],
+      photoUrl: a.photoUrl || null
+    }
+  });
+  await majSuivi(controleId, cle, { reporte: true });
+}
+
+document.addEventListener("click", async (e) => {
+  const el = e.target.closest("#controles-liste [data-act]");
+  if (!el) return;
+  const { act, id, cle, statut } = el.dataset;
+  el.disabled = true;
   try {
-    await deleteDoc(doc(db, "controles", controleId));
-    controlesListe = controlesListe.filter((c) => c.id !== controleId);
-    rendreListe();
+    if (act === "statut") await majSuivi(id, cle, { statut });
+    else if (act === "reporter") await reporter(id, cle);
+    else if (act === "suppr-controle") {
+      if (!confirm("Supprimer ce contrôle ?")) { el.disabled = false; return; }
+      await deleteDoc(doc(db, "controles", id));
+      controles = controles.filter(c => c.id !== id);
+    }
+    afficher();
   } catch (err) {
     console.error(err);
-    alert("Erreur lors de la suppression.");
+    alert("Erreur : " + err.message);
+    el.disabled = false;
   }
-}
+});
 
-async function chargerFiltreSites() {
-  const el = getElements();
-  const sitesUniques = [...new Map(
-    controlesListe.map((c) => [c.siteId, c.siteNom])
-  ).entries()];
-
-  el.filtreSiteSelect.innerHTML = `<option value="">Toutes les cellules</option>` +
-    sitesUniques.map(([id, nom]) => `<option value="${id}">${nom}</option>`).join("");
-
-  el.filtreSiteSelect.addEventListener("change", () => {
-    filtreSite = el.filtreSiteSelect.value || null;
-    rendreListe();
-  });
-}
-
-export async function chargerControlesAdmin() {
-  const el = getElements();
-  el.liste.innerHTML = `<p class="loading">Chargement des contrôles...</p>`;
-  try {
-    const q = query(collection(db, "controles"), orderBy("date", "desc"));
-    const snapshot = await getDocs(q);
-    controlesListe = snapshot.docs.map((d) => ({ id: d.id, ...d.data() }));
-    await chargerFiltreSites();
-    rendreListe();
-  } catch (err) {
+export async function chargerControlesSanitaires() {
+  try { await charger(); }
+  catch (err) {
     console.error(err);
-    el.liste.innerHTML = `<p class="loading">Erreur de chargement.</p>`;
+    document.getElementById("controles-liste").innerHTML =
+      `<p class="loading">Erreur de chargement : ${esc(err.message)}</p>`;
   }
 }

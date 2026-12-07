@@ -8,8 +8,7 @@ import { ecouterSignalements, afficherSignalements } from './admin/signalements.
 import { chargerVehiculesMaintenance, initMaintenanceRetour } from './admin/maintenance.js';
 import { initProduitsAdmin, chargerProduitsAdmin } from './admin/produits.js';
 import { initSitesAdmin, chargerSitesAdmin } from './admin/sites-sanitaires.js'
-import { chargerControlesAdmin } from './admin/controles-sanitaires.js';
-import { chargerPannesAdmin } from './admin/pannes-sanitaires.js';
+import { chargerControlesSanitaires } from './admin/controles-sanitaires.js';
 
 // ============================================
 // STATE GLOBAL
@@ -114,8 +113,7 @@ async function initialiserDashboard() {
       document.getElementById('vue-produits').classList.add('hidden');
       document.getElementById('vue-sites').classList.add('hidden');
       document.getElementById('vue-controles-sanitaires').classList.add('hidden');
-      document.getElementById('vue-pannes-sanitaires').classList.add('hidden');
-
+      
       if (onglet === 'checkups') {
         document.getElementById('vue-checkups').classList.remove('hidden');
       } else if (onglet === 'signalements') {
@@ -131,7 +129,7 @@ async function initialiserDashboard() {
         chargerSitesAdmin();
       } else if (onglet === 'controles-sanitaires') {
         document.getElementById('vue-controles-sanitaires').classList.remove('hidden');
-        chargerControlesAdmin()
+        chargerControlesSanitaires();
       } else if (onglet === 'pannes-sanitaires') {
         document.getElementById('vue-pannes-sanitaires').classList.remove('hidden');
         chargerPannesAdmin();
