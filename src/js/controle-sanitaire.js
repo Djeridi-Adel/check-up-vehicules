@@ -63,13 +63,117 @@ const recapHeure = document.getElementById('recap-heure');
 // ============================================
 // STATE
 // ============================================
-const agentMail = null;
+const agentMail = localStorage.getItem('agent-mail') || '';
 let siteSelectionne = null;
 let photoAvantFile = null;
 let photoApresFile = null;
 let resultats = {}; // { itemId: { label, type, statut, detail, photo } }
 let dysfonctionnements = []; // [{ description, photoFile, photoUrl }]
 let dysfonctionnementPhotoEnCours = null;
+
+
+// ============================================
+// BROUILLON (survit au rechargement de la page)
+// Si l'agent part prendre sa photo / nettoyer et que le navigateur recharge
+// la page à son retour, il reprend exactement où il en était.
+// ============================================
+const BROUILLON_DB  = 'controle-brouillon';
+const BROUILLON_KEY = 'courant';
+const BROUILLON_VALIDITE_MS = 12 * 60 * 60 * 1000; // 12 h
+let sitesCache = [];
+
+// Photo : le téléphone propose appareil photo OU galerie
+[inputPhotoAvant, inputPhotoApres, inputDysfonctionnementPhoto].forEach((i) => i.removeAttribute('capture'));
+
+function ouvrirBrouillonDB() {
+  return new Promise((resolve, reject) => {
+    const r = indexedDB.open(BROUILLON_DB, 1);
+    r.onupgradeneeded = () => r.result.createObjectStore('b');
+    r.onsuccess = () => resolve(r.result);
+    r.onerror = () => reject(r.error);
+  });
+}
+
+async function sauverBrouillon() {
+  try {
+    const etape = document.querySelector('.step.active')?.id;
+    if (!siteSelectionne || !etape || etape === 'step-site' || etape === 'step-confirmation') return;
+    const base = await ouvrirBrouillonDB();
+    base.transaction('b', 'readwrite').objectStore('b').put({
+      siteId: siteSelectionne.id,
+      etape,
+      checklistIndex,
+      photoAvantFile,
+      photoApresFile,
+      resultats,
+      dysfonctionnements: dysfonctionnements.map(({ description, photoFile }) => ({ description, photoFile })),
+      ts: Date.now()
+    }, BROUILLON_KEY);
+  } catch (e) { console.warn('Brouillon non sauvegardé', e); }
+}
+
+async function effacerBrouillon() {
+  try {
+    const base = await ouvrirBrouillonDB();
+    base.transaction('b', 'readwrite').objectStore('b').delete(BROUILLON_KEY);
+  } catch (e) { /* sans importance */ }
+}
+
+async function lireBrouillon() {
+  try {
+    const base = await ouvrirBrouillonDB();
+    return await new Promise((resolve) => {
+      const r = base.transaction('b').objectStore('b').get(BROUILLON_KEY);
+      r.onsuccess = () => resolve(r.result || null);
+      r.onerror = () => resolve(null);
+    });
+  } catch (e) { return null; }
+}
+
+function montrerPreview(img, file) {
+  img.src = URL.createObjectURL(file);
+  img.classList.add('visible');
+}
+
+async function restaurerBrouillon() {
+  const b = await lireBrouillon();
+  if (!b) return;
+  const site = sitesCache.find((x) => x.id === b.siteId);
+  if (!site || Date.now() - b.ts > BROUILLON_VALIDITE_MS) { effacerBrouillon(); return; }
+
+  siteSelectionne = site;
+  photoAvantFile = b.photoAvantFile || null;
+  photoApresFile = b.photoApresFile || null;
+  resultats = b.resultats || {};
+  dysfonctionnements = (b.dysfonctionnements || []).map((d) => ({
+    ...d,
+    previewUrl: d.photoFile ? URL.createObjectURL(d.photoFile) : null
+  }));
+  headerTitle.textContent = site.nom;
+  if (photoAvantFile) montrerPreview(previewPhotoAvant, photoAvantFile);
+  if (photoApresFile) montrerPreview(previewPhotoApres, photoApresFile);
+
+  if (b.etape === 'step-checklist') {
+    afficherChecklist();
+    checklistIndex = b.checklistIndex || 0;
+    afficherPointChecklist();
+    showStep(stepChecklist);
+  } else if (b.etape === 'step-photo-apres') {
+    showStep(stepPhotoApres);
+  } else if (b.etape === 'step-dysfonctionnements') {
+    afficherDysfonctionnements();
+    showStep(stepDysfonctionnements);
+  } else {
+    showStep(stepPhotoAvant);
+  }
+}
+
+// Sauvegarde automatique : après chaque saisie, et aussitôt que l'app passe en arrière-plan
+let minuteurBrouillon = null;
+const planifierBrouillon = () => { clearTimeout(minuteurBrouillon); minuteurBrouillon = setTimeout(sauverBrouillon, 400); };
+['change', 'input', 'click'].forEach((ev) => document.addEventListener(ev, planifierBrouillon));
+document.addEventListener('visibilitychange', () => { if (document.hidden) sauverBrouillon(); });
+window.addEventListener('pagehide', sauverBrouillon);
 
 // ============================================
 // NAVIGATION
@@ -86,6 +190,7 @@ function showStep(step) {
 async function chargerSites() {
   try {
     const sites = await listerSitesActifs();
+    sitesCache = sites;
 
     if (sites.length === 0) {
       listeSites.innerHTML = `<p class="loading">Aucune cellule configurée.<br>Contacte l'administrateur.</p>`;
@@ -306,6 +411,10 @@ function afficherPointChecklist() {
       detail.classList.add('visible');
       const textarea = wrapper.querySelector('textarea');
       if (textarea && saved.detail) textarea.value = saved.detail;
+      if (saved.photoFile) {
+        montrerPreview(document.getElementById(`preview-${itemId}`), saved.photoFile);
+        document.getElementById(`remove-${itemId}`).classList.add('visible');
+      }
     }
   }
 
@@ -343,7 +452,7 @@ function genererItemChecklist(item) {
         <textarea placeholder="Décris le problème... (optionnel)"></textarea>
         <div class="photo-upload">
           <label class="btn-photo" for="photo-${itemId}">📷 Ajouter une photo</label>
-          <input type="file" id="photo-${itemId}" accept="image/*" capture="environment" style="display:none">
+          <input type="file" id="photo-${itemId}" accept="image/*" style="display:none">
           <img class="photo-preview" id="preview-${itemId}" alt="Photo anomalie">
           <button type="button" class="btn-remove-photo" id="remove-${itemId}">✕</button>
         </div>
@@ -522,6 +631,7 @@ btnEnvoyer.addEventListener('click', async () => {
       });
     }
 
+    await effacerBrouillon();
     recapSite.textContent = `Cellule : ${siteSelectionne.nom}`;
     recapHeure.textContent = `Heure : ${new Date().toLocaleTimeString('fr-FR')}`;
     headerTitle.textContent = 'Contrôle sanitaire';
@@ -541,6 +651,7 @@ btnEnvoyer.addEventListener('click', async () => {
 // ============================================
 btnRetour.addEventListener('click', () => {
   if (confirm('Abandonner ce contrôle ?')) {
+    effacerBrouillon();
     window.location.href = 'sanitaires.html';
   }
 });
@@ -552,4 +663,4 @@ btnNouveau.addEventListener('click', () => {
 // ============================================
 // INITIALISATION
 // ============================================
-chargerSites();
+chargerSites().then(restaurerBrouillon);
