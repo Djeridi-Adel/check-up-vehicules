@@ -5,7 +5,11 @@ import { listerSitesActifs } from './sites-sanitaires.js';
 import {
   collection,
   addDoc,
-  serverTimestamp
+  serverTimestamp,
+  getDocs,
+  getDoc,
+  setDoc,
+  doc
 } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore.js";
 
 // ============================================
@@ -63,7 +67,9 @@ const recapHeure = document.getElementById('recap-heure');
 // ============================================
 // STATE
 // ============================================
-const agentMail = localStorage.getItem('agent-mail') || '';
+// Plus d'identification par adresse mail : on purge l'ancienne valeur restée sur les téléphones
+try { localStorage.removeItem('agent-mail'); } catch (e) { /* ignoré */ }
+const agentMail = null;
 let siteSelectionne = null;
 let photoAvantFile = null;
 let photoApresFile = null;
@@ -71,6 +77,102 @@ let resultats = {}; // { itemId: { label, type, statut, detail, photo } }
 let dysfonctionnements = []; // [{ description, photoFile, photoUrl }]
 let dysfonctionnementPhotoEnCours = null;
 
+
+
+// ============================================
+// CELLULES « FAITES » (cycles 4h00 / 12h00)
+// Collection "passages" : un document par cellule { dates: [Timestamp, …] }
+// ============================================
+let passagesParSite = {}; // { siteId: [Date, …] }
+const NB_PASSAGES_GARDES = 8;
+
+function debutCycle(maintenant = new Date()) {
+  const d = new Date(maintenant);
+  const h = d.getHours();
+  if (h >= 12) d.setHours(12, 0, 0, 0);
+  else if (h >= 4) d.setHours(4, 0, 0, 0);
+  else { d.setDate(d.getDate() - 1); d.setHours(12, 0, 0, 0); }
+  return d;
+}
+
+async function chargerPassages() {
+  try {
+    const snap = await getDocs(collection(db, 'passages'));
+    passagesParSite = {};
+    snap.forEach((d) => {
+      passagesParSite[d.id] = (d.data().dates || []).map((t) => (t.toDate ? t.toDate() : new Date(t)));
+    });
+  } catch (e) {
+    console.warn('Passages non chargés', e);
+    passagesParSite = {};
+  }
+}
+
+async function enregistrerPassage(siteId) {
+  try {
+    const ref = doc(db, 'passages', siteId);
+    const existant = await getDoc(ref);
+    const dates = existant.exists() ? (existant.data().dates || []) : [];
+    dates.push(new Date());
+    await setDoc(ref, { dates: dates.slice(-NB_PASSAGES_GARDES) });
+    passagesParSite[siteId] = dates.slice(-NB_PASSAGES_GARDES).map((t) => (t.toDate ? t.toDate() : t));
+  } catch (e) { console.warn('Passage non enregistré', e); }
+}
+
+function formaterDernier(date) {
+  const jour = date.toLocaleDateString('fr-FR', { weekday: 'short', day: '2-digit', month: '2-digit' });
+  const heure = date.toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' });
+  return `${jour} à ${heure}`;
+}
+
+function rendreSites() {
+  if (!sitesCache.length) return;
+  const debut = debutCycle();
+  listeSites.innerHTML = '';
+  sitesCache.forEach((site) => {
+    const dates = (passagesParSite[site.id] || []).slice().sort((a, b) => a - b);
+    const dernier = dates[dates.length - 1] || null;
+    const nbCycle = dates.filter((d) => d >= debut).length;
+
+    const card = document.createElement('div');
+    card.className = 'vehicule-card' + (nbCycle ? ' site-faite' : '');
+    const etat = nbCycle
+      ? `<span class="site-badge">✓ Fait${nbCycle > 1 ? ` ${nbCycle} fois` : ''}</span>`
+      : '';
+    const dernierTxt = dernier
+      ? `Dernier contrôle : ${formaterDernier(dernier)}`
+      : 'Jamais contrôlée';
+    card.innerHTML = `
+      <div class="vehicule-icon">🚻</div>
+      <div class="vehicule-info">
+        <h3>${site.nom} ${etat}</h3>
+        <p>${site.adresse || ''}</p>
+        <p class="site-dernier">${dernierTxt}</p>
+      </div>
+    `;
+    card.addEventListener('click', () => selectionnerSite(site));
+    listeSites.appendChild(card);
+  });
+}
+
+// Style local (déplaçable dans le CSS si tu préfères)
+const styleSites = document.createElement('style');
+styleSites.textContent = `
+  .vehicule-card.site-faite { opacity: .55; background: #f1f1f1; }
+  .site-badge { display:inline-block; margin-left:6px; padding:2px 8px; border-radius:10px;
+    background:#e6f4ea; color:#1e7e34; font-size:.75rem; font-weight:600; vertical-align:middle; }
+  .site-dernier { font-size:.8rem; color:#666; margin-top:2px; }
+`;
+document.head.appendChild(styleSites);
+
+// Remise à jour : retour sur la page, et franchissement de 4h / 12h page ouverte
+document.addEventListener('visibilitychange', async () => {
+  if (!document.hidden && stepSite.classList.contains('active')) { await chargerPassages(); rendreSites(); }
+});
+window.addEventListener('pageshow', async (e) => {
+  if (e.persisted) { await chargerPassages(); rendreSites(); }
+});
+setInterval(() => { if (stepSite.classList.contains('active')) rendreSites(); }, 60 * 1000);
 
 // ============================================
 // BROUILLON (survit au rechargement de la page)
@@ -197,20 +299,8 @@ async function chargerSites() {
       return;
     }
 
-    listeSites.innerHTML = '';
-    sites.forEach((site) => {
-      const card = document.createElement('div');
-      card.className = 'vehicule-card';
-      card.innerHTML = `
-        <div class="vehicule-icon">🚻</div>
-        <div class="vehicule-info">
-          <h3>${site.nom}</h3>
-          <p>${site.adresse || ''}</p>
-        </div>
-      `;
-      card.addEventListener('click', () => selectionnerSite(site));
-      listeSites.appendChild(card);
-    });
+    await chargerPassages();
+    rendreSites();
   } catch (err) {
     console.error(err);
     listeSites.innerHTML = `<p class="loading">Erreur de chargement.<br>Vérifie ta connexion.</p>`;
@@ -631,6 +721,7 @@ btnEnvoyer.addEventListener('click', async () => {
       });
     }
 
+    await enregistrerPassage(siteSelectionne.id);
     await effacerBrouillon();
     recapSite.textContent = `Cellule : ${siteSelectionne.nom}`;
     recapHeure.textContent = `Heure : ${new Date().toLocaleTimeString('fr-FR')}`;
