@@ -1,7 +1,3 @@
-// src/js/admin/controles-sanitaires.js
-// Historique des contrôles sanitaires + suivi des anomalies (statuts + report sur la fiche cellule).
-// Remplace l'ancien onglet « Pannes sanitaires ».
-
 import { db } from "../firebase.js";
 import {
   collection, getDocs, doc, updateDoc, deleteDoc, query, orderBy, limit
@@ -32,6 +28,7 @@ function anomaliesDe(c) {
       liste.push({
         cle: itemId,
         titre: r.label || itemId,
+        etat: r.statut,
         detail: r.detail || "",
         photoUrl: r.photoUrl || null
       });
@@ -100,7 +97,12 @@ function carte(c) {
     c.photoApresUrl ? `<a href="${esc(c.photoApresUrl)}" target="_blank">📷 Après</a>` : ""
   ].filter(Boolean).join(" &nbsp; ");
 
-  const bloc = anos.map(a => ligneAnomalie(c, a)).join("");
+  const recharges = Object.values(c.resultats || {})
+    .filter(r => r && r.statut === "recharge").map(r => r.label).filter(Boolean);
+  const blocRecharge = recharges.length
+    ? `<div style="background:#fff4e0;border-left:4px solid #e08a00;border-radius:8px;padding:8px 10px;margin:8px 0;font-size:.9rem">🔄 <strong>Réapprovisionné par l'agent :</strong> ${recharges.map(esc).join(", ")}</div>`
+    : "";
+  const bloc = blocRecharge + anos.map(a => ligneAnomalie(c, a)).join("");
 
   return `
   <div class="controle-card" style="background:#fff;border-radius:12px;padding:14px 16px;margin-bottom:12px;box-shadow:0 1px 4px rgba(0,0,0,.08)">
@@ -128,7 +130,7 @@ function ligneAnomalie(c, a) {
   return `
   <div style="background:${s.fond};border-left:4px solid ${s.couleur};border-radius:8px;padding:10px;margin:8px 0">
     <div style="display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap">
-      <strong>${esc(a.titre)}${photo}</strong>
+      <strong>${esc(a.titre)}${etatTag(a.etat)}${photo}</strong>
       <span style="color:${s.couleur};font-size:.85rem;font-weight:600">${s.label}</span>
     </div>
     ${a.detail ? `<div style="font-size:.9rem;margin:4px 0">${esc(a.detail)}</div>` : ""}
@@ -137,6 +139,10 @@ function ligneAnomalie(c, a) {
     </div>
   </div>`;
 }
+
+const etatTag = (etat) => etat === "manquant"
+  ? ` <span style="background:#fff;border:1px solid #c0392b;color:#c0392b;border-radius:10px;padding:1px 8px;font-size:.75rem;font-weight:600;margin-left:6px">📦 Manquant</span>`
+  : ` <span style="background:#fff;border:1px solid #b9770e;color:#b9770e;border-radius:10px;padding:1px 8px;font-size:.75rem;font-weight:600;margin-left:6px">⚠️ Anomalie</span>`;
 
 const btn = (col) =>
   `background:#fff;border:1px solid ${col};color:${col};border-radius:6px;padding:5px 9px;font-size:.8rem;cursor:pointer`;
