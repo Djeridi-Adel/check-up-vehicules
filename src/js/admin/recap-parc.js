@@ -10,12 +10,10 @@ import {
   aujourdhuiISO
 } from "../parc.js";
 
+import { esc } from "../utils/html.js";
 let donnees      = { vehicule: [], cellule: [], interventions: [] };
 let anneeChoisie = new Date().getFullYear();
 
-const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => (
-  { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]
-));
 
 function fmtDate(iso) {
   if (!iso) return "";

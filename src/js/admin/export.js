@@ -21,7 +21,7 @@ export function initExport(getTousLesCheckups) {
           `"${point}"`,
           `"${data.statut}"`,
           `"${data.detail || ''}"`,
-          `"${data.photosDe(data).join(' | ')}"`
+          `"${photosDe(data).join(' | ')}"`
         ].join(','));
       });
     });

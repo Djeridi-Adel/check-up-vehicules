@@ -15,11 +15,8 @@ import {
 } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore.js";
 
 
-// Toutes les photos d'une entrée : anciens enregistrements (photoUrl seule) ou nouveaux (photoUrls)
-export function photosDe(objet) {
-  if (Array.isArray(objet.photoUrls) && objet.photoUrls.length > 0) return objet.photoUrls;
-  return objet.photoUrl ? [objet.photoUrl] : [];
-}
+import { photosDe } from './utils/photos.js';
+export { photosDe };
 
 // =============================================
 // CRÉER UNE ANOMALIE PERSISTANTE

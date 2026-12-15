@@ -11,15 +11,9 @@ import {
   doc,
   serverTimestamp
 } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore.js";
+import { uploadImage } from './utils/cloudinary.js';
+import { compresserImage } from './utils/photos.js';
 
-// ============================================
-// CONFIGURATION CLOUDINARY
-// ============================================
-const CLOUDINARY_CONFIG = {
-  cloudName:    "dpyfeif48",
-  apiKey:       "236871857242973",
-  uploadPreset: "ocgjzqqe"
-};
 const MAX_PHOTOS = 4; // Photo maximum par point en anomalie
 
 // ============================================
@@ -54,7 +48,7 @@ let sections            = [];
 let sectionIndex        = 0;
 let resultats           = {};
 let photos              = {};
-const agentMail           = sessionStorage.getItem('agent-mail') || '';
+const agentMail           = null; // plus d'identification par adresse mail
 
 // ============================================
 // NAVIGATION
@@ -518,55 +512,11 @@ function sauvegarderSection() {
 // ============================================
 // UPLOAD PHOTO VERS CLOUDINARY
 // ============================================
-async function uploadPhoto(file, checkupId, point, categorie, indice) {
+function uploadPhoto(file, checkupId, point, categorie, indice) {
   const nomPhoto = slugify(
     `${vehiculeSelectionne.id}-${categorie}-${point}-${indice}`
   );
-
-  const formData = new FormData();
-  formData.append('file', file);
-  formData.append('upload_preset', CLOUDINARY_CONFIG.uploadPreset);
-  formData.append('folder', `checkups/${checkupId}`);
-  formData.append('public_id', nomPhoto);
-
-  const response = await fetch(
-    `https://api.cloudinary.com/v1_1/${CLOUDINARY_CONFIG.cloudName}/image/upload`,
-    { method: 'POST', body: formData }
-  );
-
-  if (!response.ok) throw new Error('Échec upload photo');
-  const data = await response.json();
-  return data.secure_url;
-}
-
-// Réduit une photo (1600 px max, JPEG 80 %) pour un envoi plus rapide en 4G.
-// En cas de problème ou si le résultat n'est pas plus léger, on garde l'originale.
-function compresserImage(file, maxCote = 1600, qualite = 0.8) {
-  return new Promise((resolve) => {
-    const url = URL.createObjectURL(file);
-    const img = new Image();
-
-    img.onload = () => {
-      URL.revokeObjectURL(url);
-      const ratio  = Math.min(1, maxCote / Math.max(img.width, img.height));
-      const canvas = document.createElement('canvas');
-      canvas.width  = Math.round(img.width * ratio);
-      canvas.height = Math.round(img.height * ratio);
-      canvas.getContext('2d').drawImage(img, 0, 0, canvas.width, canvas.height);
-      canvas.toBlob(
-        (blob) => resolve(blob && blob.size < file.size ? blob : file),
-        'image/jpeg',
-        qualite
-      );
-    };
-
-    img.onerror = () => {
-      URL.revokeObjectURL(url);
-      resolve(file);
-    };
-
-    img.src = url;
-  });
+  return uploadImage(file, { folder: `checkups/${checkupId}`, publicId: nomPhoto });
 }
 
 // ============================================

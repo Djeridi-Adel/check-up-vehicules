@@ -15,11 +15,7 @@ import {
 } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore.js";
 
 import { db } from "./firebase.js";
-
-// --- Configuration Cloudinary (identique au reste du projet) ---
-const CLOUDINARY_CLOUD_NAME = "dpyfeif48";
-const CLOUDINARY_UPLOAD_PRESET = "ocgjzqqe";
-const CLOUDINARY_UPLOAD_URL = `https://api.cloudinary.com/v1_1/${CLOUDINARY_CLOUD_NAME}/auto/upload`;
+import { uploadFichier } from "./utils/cloudinary.js";
 
 // --- Listes de référence (menu déroulant / checkboxes) ---
 export const NATURES_PRODUIT = [
@@ -45,25 +41,7 @@ const PRODUITS_COLLECTION = "produits";
  * @param {File} file
  * @returns {Promise<string>} URL sécurisée du fichier hébergé
  */
-export async function uploadFichierProduit(file) {
-  if (!file) return null;
-
-  const formData = new FormData();
-  formData.append("file", file);
-  formData.append("upload_preset", CLOUDINARY_UPLOAD_PRESET);
-
-  const response = await fetch(CLOUDINARY_UPLOAD_URL, {
-    method: "POST",
-    body: formData
-  });
-
-  if (!response.ok) {
-    throw new Error("Échec de l'upload vers Cloudinary");
-  }
-
-  const data = await response.json();
-  return data.secure_url;
-}
+export const uploadFichierProduit = uploadFichier;
 
 /**
  * Crée une nouvelle fiche produit

@@ -130,9 +130,6 @@ async function initialiserDashboard() {
       } else if (onglet === 'controles-sanitaires') {
         document.getElementById('vue-controles-sanitaires').classList.remove('hidden');
         chargerControlesSanitaires();
-      } else if (onglet === 'pannes-sanitaires') {
-        document.getElementById('vue-pannes-sanitaires').classList.remove('hidden');
-        chargerPannesAdmin();
       }
     });
   });

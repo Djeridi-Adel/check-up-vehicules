@@ -16,6 +16,7 @@ import {
   rouvrirPanne
 } from "../parc.js";
 
+import { esc } from "../utils/html.js";
 const params = new URLSearchParams(window.location.search);
 const type   = params.get("type");
 const id     = params.get("id");
@@ -43,9 +44,6 @@ let objet         = null;
 let interventions = [];
 let initialise    = false;
 
-const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => (
-  { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]
-));
 
 function fmtDate(iso) {
   const [y, m, d] = iso.split("-");

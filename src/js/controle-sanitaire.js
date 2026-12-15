@@ -2,6 +2,7 @@
 
 import { db } from './firebase.js';
 import { listerSitesActifs } from './sites-sanitaires.js';
+import { uploadImage } from './utils/cloudinary.js';
 import {
   collection,
   addDoc,
@@ -11,14 +12,6 @@ import {
   setDoc,
   doc
 } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore.js";
-
-// ============================================
-// CONFIGURATION CLOUDINARY
-// ============================================
-const CLOUDINARY_CONFIG = {
-  cloudName: "dpyfeif48",
-  uploadPreset: "ocgjzqqe"
-};
 
 // ============================================
 // RÉFÉRENCES DOM
@@ -640,22 +633,8 @@ btnChecklistRetour.addEventListener('click', () => {
 // ============================================
 // UPLOAD PHOTO VERS CLOUDINARY
 // ============================================
-async function uploadPhoto(file, dossier, nomFichier) {
-  const formData = new FormData();
-  formData.append('file', file);
-  formData.append('upload_preset', CLOUDINARY_CONFIG.uploadPreset);
-  formData.append('folder', dossier);
-  formData.append('public_id', nomFichier);
-
-  const response = await fetch(
-    `https://api.cloudinary.com/v1_1/${CLOUDINARY_CONFIG.cloudName}/image/upload`,
-    { method: 'POST', body: formData }
-  );
-
-  if (!response.ok) throw new Error('Échec upload photo');
-  const data = await response.json();
-  return data.secure_url;
-}
+const uploadPhoto = (file, dossier, nomFichier) =>
+  uploadImage(file, { folder: dossier, publicId: nomFichier });
 
 // ============================================
 // ENVOI DU CONTRÔLE

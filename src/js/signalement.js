@@ -2,20 +2,13 @@
 // IMPORTS
 // ============================================
 import { db } from './firebase.js';
+import { uploadImage } from './utils/cloudinary.js';
 import {
   collection,
   getDocs,
   addDoc,
   serverTimestamp
 } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore.js";
-
-// ============================================
-// CONFIGURATION CLOUDINARY
-// ============================================
-const CLOUDINARY_CONFIG = {
-  cloudName:    "dpyfeif48",
-  uploadPreset: "ocgjzqqe"
-};
 
 // ============================================
 // RÉFÉRENCES DOM
@@ -144,21 +137,7 @@ btnRemovePhoto.addEventListener('click', () => {
 // ============================================
 // UPLOAD PHOTO CLOUDINARY
 // ============================================
-async function uploadPhoto(file) {
-  const formData = new FormData();
-  formData.append('file', file);
-  formData.append('upload_preset', CLOUDINARY_CONFIG.uploadPreset);
-  formData.append('folder', 'signalements');
-
-  const response = await fetch(
-    `https://api.cloudinary.com/v1_1/${CLOUDINARY_CONFIG.cloudName}/image/upload`,
-    { method: 'POST', body: formData }
-  );
-
-  if (!response.ok) throw new Error('Échec upload photo');
-  const data = await response.json();
-  return data.secure_url;
-}
+const uploadPhoto = (file) => uploadImage(file, { folder: 'signalements' });
 
 // ============================================
 // ENVOI DU SIGNALEMENT

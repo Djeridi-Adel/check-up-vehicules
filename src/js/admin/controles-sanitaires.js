@@ -4,6 +4,7 @@ import {
 } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore.js";
 import { ajouterIntervention, dateVersISO } from "../parc.js";
 
+import { esc } from "../utils/html.js";
 const STATUTS = {
   signale:  { label: "🔴 À traiter",        couleur: "#c0392b", fond: "#fdecea" },
   pris:     { label: "🟠 Pris en compte",   couleur: "#b9770e", fond: "#fff4e0" },
@@ -13,8 +14,6 @@ const STATUTS = {
 
 let controles = [];
 
-const esc = (s) => String(s ?? "").replace(/[&<>"']/g, c =>
-  ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 
 const dateDe = (c) => (c.date && c.date.toDate) ? c.date.toDate() : null;
 const fmt = (d) => d ? d.toLocaleDateString("fr-FR") + " " +

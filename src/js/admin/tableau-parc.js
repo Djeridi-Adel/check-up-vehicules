@@ -17,6 +17,7 @@ import {
   aujourdhuiISO
 } from "../parc.js";
 
+import { esc } from "../utils/html.js";
 const CONFIG = {
   vehicule: {
     titre: "🚛 Véhicules",
@@ -48,9 +49,6 @@ let colonneActive    = "vehicule"; // utilisé uniquement sur mobile
 // Filtres de la colonne véhicules, conservés d'un affichage à l'autre
 let filtres          = { famille: "", statut: "", recherche: "" };
 
-const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => (
-  { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]
-));
 
 function fmtDate(iso) {
   const [y, m, d] = iso.split("-");
