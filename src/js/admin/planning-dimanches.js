@@ -6,7 +6,7 @@ import {
   listerCompetences, creerCompetence, supprimerCompetence,
   listerPostes, creerPoste, modifierPoste, supprimerPoste,
   listerAgents, creerAgent, modifierAgent, supprimerAgent,
-  listerDimanches, assurerDimanche, creerDimanchesManquants, sauvegarderDimanche, supprimerDimanche,
+  listerDimanches, assurerDimanche, creerDimanchesManquants, sauvegarderVolontaires, sauvegarderDimanche, supprimerDimanche,
   obtenirPeriode, sauvegarderPeriode,
   assurerDonneesParDefaut
 } from "../planning-dimanches.js";
@@ -59,6 +59,10 @@ function estEnConges(agent, dateISO) {
   if (enPeriode) return true;
   // Compatibilité avec l'ancien modèle (dimanches cochés un par un)
   return (agent.vacances || []).includes(dateISO);
+}
+// Agents qui ne sont pas en congés ce dimanche-là
+function agentsPresents(dateISO) {
+  return state.agents.filter((a) => !estEnConges(a, dateISO)).map((a) => a.id);
 }
 function checkBaseEligibilite(agentId, dateISO) {
   const raisons = [];
@@ -542,6 +546,22 @@ function renderPlanningTab() {
   const actRow = document.createElement("div"); actRow.className = "pd-row";
   const autoBtn = document.createElement("button"); autoBtn.className = "btn-primary"; autoBtn.textContent = "Répartir automatiquement (postes restants)";
   autoBtn.addEventListener("click", async () => { autoBtn.disabled = true; await autoAssign(); autoBtn.disabled = false; render(); });
+  const tousBtn = document.createElement("button"); tousBtn.className = "btn-secondary"; tousBtn.textContent = "👥 Tous les agents volontaires";
+  tousBtn.addEventListener("click", async () => {
+    if (!confirm(`Déclarer tous les agents volontaires sur les ${sundayDates.length} dimanches ?\n\nLes agents en congés ce jour-là sont exclus. Les volontaires déjà enregistrés et les affectations ne sont pas modifiés : tu retires ensuite ceux qui ne le sont pas.`)) return;
+    tousBtn.disabled = true;
+    try {
+      const maj = {};
+      sundayDates.forEach((sun) => {
+        const s = state.dimanches[sun];
+        s.volontaires = Array.from(new Set([...(s.volontaires || []), ...agentsPresents(sun)]));
+        maj[sun] = s.volontaires;
+      });
+      await sauvegarderVolontaires(maj);
+      render();
+    } catch (e) { console.error(e); alert("Erreur : " + (e.message || e)); }
+    finally { tousBtn.disabled = false; }
+  });
   const resetBtn = document.createElement("button"); resetBtn.className = "btn-secondary"; resetBtn.textContent = "Réinitialiser toutes les affectations";
   resetBtn.addEventListener("click", async () => {
     if (!confirm("Retirer toutes les affectations actuelles (les volontaires restent enregistrés) ?")) return;
@@ -559,7 +579,7 @@ function renderPlanningTab() {
   printBtn.addEventListener("click", () => imprimerPlanning());
   const excelBtn = document.createElement("button"); excelBtn.className = "btn-secondary"; excelBtn.textContent = "📊 Exporter en Excel";
   excelBtn.addEventListener("click", () => exporterPlanningExcel());
-  actRow.appendChild(autoBtn); actRow.appendChild(resetBtn); actRow.appendChild(printBtn); actRow.appendChild(excelBtn);
+  actRow.appendChild(autoBtn); actRow.appendChild(tousBtn); actRow.appendChild(resetBtn); actRow.appendChild(printBtn); actRow.appendChild(excelBtn);
   actionsPanel.appendChild(actRow);
   wrap.appendChild(actionsPanel);
 
@@ -600,6 +620,24 @@ function renderSundayCard(sun) {
   card.appendChild(head);
 
   const volTitle = document.createElement("div"); volTitle.className = "pd-chip-title"; volTitle.textContent = "Volontaires";
+  const toutsBtn = document.createElement("button"); toutsBtn.type = "button"; toutsBtn.className = "btn-secondary"; toutsBtn.textContent = "Tous";
+  toutsBtn.style.cssText = "margin-left:10px;padding:2px 10px;font-size:.8rem";
+  toutsBtn.title = "Tous les agents (hors congés) sont volontaires ce dimanche";
+  toutsBtn.addEventListener("click", () => {
+    s.volontaires = Array.from(new Set([...s.volontaires, ...agentsPresents(sun)]));
+    debouncedSaveDimanche(sun);
+    render();
+  });
+  const aucunBtn = document.createElement("button"); aucunBtn.type = "button"; aucunBtn.className = "btn-secondary"; aucunBtn.textContent = "Aucun";
+  aucunBtn.style.cssText = "margin-left:6px;padding:2px 10px;font-size:.8rem";
+  aucunBtn.title = "Retirer tous les volontaires (et leurs affectations) de ce dimanche";
+  aucunBtn.addEventListener("click", () => {
+    s.volontaires = [];
+    Object.keys(s.affectations || {}).forEach((pid) => { s.affectations[pid] = null; });
+    debouncedSaveDimanche(sun);
+    render();
+  });
+  volTitle.appendChild(toutsBtn); volTitle.appendChild(aucunBtn);
   card.appendChild(volTitle);
   const volGrid = document.createElement("div"); volGrid.className = "pd-chip-grid";
   state.agents.forEach((a) => {

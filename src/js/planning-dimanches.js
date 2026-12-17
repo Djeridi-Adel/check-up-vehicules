@@ -158,6 +158,18 @@ export async function creerDimanchesManquants(datesISO) {
   return crees;
 }
 
+// Enregistre d'un seul envoi la liste des volontaires de plusieurs dimanches : { dateISO: [ids agents] }
+export async function sauvegarderVolontaires(parDate) {
+  const dates = Object.keys(parDate);
+  for (let i = 0; i < dates.length; i += 400) {
+    const batch = writeBatch(db);
+    dates.slice(i, i + 400).forEach((d) => {
+      batch.set(doc(db, DIMANCHES_COLLECTION, d), { volontaires: parDate[d] }, { merge: true });
+    });
+    await batch.commit();
+  }
+}
+
 export async function sauvegarderDimanche(dateISO, donnees) {
   await setDoc(doc(db, DIMANCHES_COLLECTION, dateISO), donnees, { merge: true });
 }
