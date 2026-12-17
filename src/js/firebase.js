@@ -1,6 +1,6 @@
 // Import des fonctions Firebase
 import { initializeApp } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-app.js";
-import { getFirestore } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore.js";
+import { initializeFirestore } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore.js";
 import { getAuth } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-auth.js";
 
 // Configuration Firebase
@@ -17,5 +17,7 @@ const firebaseConfig = {
 const app = initializeApp(firebaseConfig);
 
 // On exporte les services dont les autres fichiers auront besoin
-export const db = getFirestore(app);
+// Détection automatique du « long polling » : évite les coupures QUIC / WebChannel
+// rencontrées sur certains réseaux d'entreprise (ERR_QUIC_PROTOCOL_ERROR).
+export const db = initializeFirestore(app, { experimentalAutoDetectLongPolling: true });
 export const auth = getAuth(app);

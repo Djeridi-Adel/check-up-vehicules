@@ -6,7 +6,7 @@ import {
   listerCompetences, creerCompetence, supprimerCompetence,
   listerPostes, creerPoste, modifierPoste, supprimerPoste,
   listerAgents, creerAgent, modifierAgent, supprimerAgent,
-  listerDimanches, assurerDimanche, sauvegarderDimanche, supprimerDimanche,
+  listerDimanches, assurerDimanche, creerDimanchesManquants, sauvegarderDimanche, supprimerDimanche,
   obtenirPeriode, sauvegarderPeriode,
   assurerDonneesParDefaut
 } from "../planning-dimanches.js";
@@ -30,7 +30,9 @@ function getSundaysInRange(startIso, endIso) {
   return out;
 }
 function getRelevantSaturdays() {
-  const dates = Object.keys(state.dimanches);
+  // Uniquement les dimanches de la période en cours (sinon tout l'historique, 2026 compris, s'affiche)
+  const { debut, fin } = state.periode;
+  const dates = Object.keys(state.dimanches).filter((d) => !debut || !fin || (d >= debut && d <= fin));
   if (dates.length === 0) return [];
   const set = new Set();
   dates.forEach((sun) => { set.add(addDays(sun, -1)); set.add(addDays(sun, 6)); });
@@ -499,14 +501,10 @@ function renderPlanningTab() {
     try {
       state.periode = { debut: start, fin: end };
       await sauvegarderPeriode(start, end);
-      const sundays = getSundaysInRange(start, end);
-      for (const sun of sundays) {
-        if (!state.dimanches[sun]) {
-          state.dimanches[sun] = await assurerDimanche(sun);
-        }
-      }
+      const manquants = getSundaysInRange(start, end).filter((sun) => !state.dimanches[sun]);
+      Object.assign(state.dimanches, await creerDimanchesManquants(manquants));
       render();
-    } catch (e) { console.error(e); alert("Erreur lors de la génération."); }
+    } catch (e) { console.error(e); alert("Erreur lors de la génération : " + (e.message || e)); }
     finally { genBtn.disabled = false; }
   });
   bar.appendChild(genBtn);

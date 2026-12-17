@@ -15,7 +15,8 @@ import {
   getDoc,
   getDocs,
   query,
-  orderBy
+  orderBy,
+  writeBatch
 } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore.js";
 
 import { db } from "./firebase.js";
@@ -132,6 +133,22 @@ export async function assurerDimanche(dateISO) {
     return data;
   }
   return snap.data();
+}
+
+// Crée d'un seul envoi tous les dimanches absents (un seul aller-retour réseau).
+// À n'appeler qu'avec des dates dont on sait qu'elles n'existent pas encore.
+export async function creerDimanchesManquants(datesISO) {
+  const crees = {};
+  for (let i = 0; i < datesISO.length; i += 400) { // limite Firestore : 500 écritures par lot
+    const batch = writeBatch(db);
+    datesISO.slice(i, i + 400).forEach((dateISO) => {
+      const data = { volontaires: [], affectations: {}, postesDesactives: [] };
+      batch.set(doc(db, DIMANCHES_COLLECTION, dateISO), data);
+      crees[dateISO] = data;
+    });
+    await batch.commit();
+  }
+  return crees;
 }
 
 export async function sauvegarderDimanche(dateISO, donnees) {
