@@ -144,6 +144,44 @@
   display: block;
 }
 
+/* Photos multiples du signalement */
+.photos-liste {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 8px;
+}
+
+.photo-vignette {
+  position: relative;
+  width: 72px;
+  height: 72px;
+}
+
+.photo-vignette img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  border-radius: 8px;
+  border: 1.5px solid var(--border);
+}
+
+.photo-vignette button {
+  position: absolute;
+  top: -6px;
+  right: -6px;
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  border: none;
+  background: var(--danger);
+  color: #fff;
+  font-size: 0.75rem;
+  line-height: 22px;
+  padding: 0;
+  cursor: pointer;
+}
+
 /* ============================================
    NAVIGATION BAS DE PAGE
    ============================================ */

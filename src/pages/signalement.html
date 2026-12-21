@@ -73,23 +73,21 @@
           ></textarea>
         </div>
 
-        <!-- Photo -->
+        <!-- Photos -->
         <div class="form-group">
-          <label>Photo <span class="optionnel">(optionnel)</span></label>
+          <label>Photos <span class="optionnel">(optionnel, 4 maximum)</span></label>
           <div class="photo-signalement">
-            <label for="input-photo" class="btn-photo">
-              📷 Prendre une photo
+            <label for="input-photo" class="btn-photo" id="label-photo">
+              📷 Ajouter une photo <span id="photo-count"></span>
             </label>
             <input
               type="file"
               id="input-photo"
               accept="image/*"
-              capture="environment"
               style="display:none"
             >
-            <img id="preview-photo" class="photo-preview" alt="Photo incident">
-            <button type="button" id="btn-remove-photo" class="btn-remove-photo">✕</button>
           </div>
+          <div id="photos-liste" class="photos-liste"></div>
         </div>
 
         <p id="signalement-error" class="error-msg"></p>

@@ -3,6 +3,7 @@
 // ============================================
 import { db } from './firebase.js';
 import { uploadImage } from './utils/cloudinary.js';
+import { compresserImage } from './utils/photos.js';
 import {
   collection,
   getDocs,
@@ -22,8 +23,10 @@ const inputLieu        = document.getElementById('input-lieu');
 const btnLocalisation  = document.getElementById('btn-localisation');
 const inputDescription = document.getElementById('input-description');
 const inputPhoto       = document.getElementById('input-photo');
-const previewPhoto     = document.getElementById('preview-photo');
-const btnRemovePhoto   = document.getElementById('btn-remove-photo');
+const photosListe      = document.getElementById('photos-liste');
+const photoCount       = document.getElementById('photo-count');
+const labelPhoto       = document.getElementById('label-photo');
+const MAX_PHOTOS       = 4;
 const btnEnvoyer       = document.getElementById('btn-envoyer');
 const signalementError = document.getElementById('signalement-error');
 const recapSignalement = document.getElementById('recap-signalement');
@@ -33,7 +36,7 @@ const recapHeure       = document.getElementById('recap-heure');
 // STATE
 // ============================================
 const agentMail = null;
-let photoFile   = null;
+let photoFiles  = [];
 
 // ============================================
 // NAVIGATION
@@ -115,24 +118,42 @@ btnLocalisation.addEventListener('click', () => {
 // ============================================
 inputPhoto.addEventListener('change', (e) => {
   const file = e.target.files[0];
+  inputPhoto.value = ''; // permet de rechoisir la même photo
   if (!file) return;
-  photoFile       = file;
-  const reader    = new FileReader();
-  reader.onload   = (ev) => {
-    previewPhoto.src = ev.target.result;
-    previewPhoto.classList.add('visible');
-    btnRemovePhoto.classList.add('visible');
-  };
-  reader.readAsDataURL(file);
+  if (photoFiles.length >= MAX_PHOTOS) {
+    alert(`${MAX_PHOTOS} photos maximum.`);
+    return;
+  }
+  photoFiles.push(file);
+  rendrePhotos();
 });
 
-btnRemovePhoto.addEventListener('click', () => {
-  photoFile = null;
-  inputPhoto.value = '';
-  previewPhoto.src = '';
-  previewPhoto.classList.remove('visible');
-  btnRemovePhoto.classList.remove('visible');
-});
+function rendrePhotos() {
+  photosListe.innerHTML = '';
+  photoFiles.forEach((file, index) => {
+    const vignette = document.createElement('div');
+    vignette.className = 'photo-vignette';
+
+    const img = document.createElement('img');
+    img.alt = `Photo ${index + 1}`;
+    img.src = URL.createObjectURL(file);
+
+    const retirer = document.createElement('button');
+    retirer.type = 'button';
+    retirer.textContent = '✕';
+    retirer.setAttribute('aria-label', `Retirer la photo ${index + 1}`);
+    retirer.addEventListener('click', () => {
+      photoFiles.splice(index, 1);
+      rendrePhotos();
+    });
+
+    vignette.appendChild(img);
+    vignette.appendChild(retirer);
+    photosListe.appendChild(vignette);
+  });
+  photoCount.textContent = photoFiles.length > 0 ? `${photoFiles.length}/${MAX_PHOTOS}` : '';
+  labelPhoto.classList.toggle('complet', photoFiles.length >= MAX_PHOTOS);
+}
 
 // ============================================
 // UPLOAD PHOTO CLOUDINARY
@@ -169,10 +190,10 @@ btnEnvoyer.addEventListener('click', async () => {
 
   try {
     // Upload photo si présente
-    let photoUrl = null;
-    if (photoFile) {
-      btnEnvoyer.textContent = 'Upload photo...';
-      photoUrl = await uploadPhoto(photoFile);
+    const photoUrls = [];
+    for (let i = 0; i < photoFiles.length; i++) {
+      btnEnvoyer.textContent = `Upload photo ${i + 1}/${photoFiles.length}...`;
+      photoUrls.push(await uploadPhoto(await compresserImage(photoFiles[i])));
     }
 
     // Récupère les infos du véhicule sélectionné
@@ -189,7 +210,8 @@ btnEnvoyer.addEventListener('click', async () => {
       typeIncident,
       lieu:          inputLieu.value.trim() || null,
       description:   inputDescription.value.trim() || null,
-      photoUrl,
+      photoUrls,
+      photoUrl: photoUrls[0] || null, // compatibilité avec les anciens signalements
       agentMail,
       date:          serverTimestamp()
     });

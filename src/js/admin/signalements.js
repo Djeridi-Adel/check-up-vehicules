@@ -1,4 +1,5 @@
 import { db } from '../firebase.js';
+import { photosDe } from '../utils/photos.js';
 import {
   collection,
   query,
@@ -98,13 +99,16 @@ function genererDetailSignalement(s) {
     </div>
   `);
 
-  if (s.photoUrl) rows.push(`
+  const photos = photosDe(s);
+  if (photos.length > 0) rows.push(`
     <div class="signalement-detail-row">
-      <span class="signalement-detail-label">Photo</span>
-      <a href="${s.photoUrl}" target="_blank" class="photo-link">
-        <img src="${s.photoUrl}" class="photo-thumb" alt="Photo incident">
-        <span>Voir la photo</span>
-      </a>
+      <span class="signalement-detail-label">Photo${photos.length > 1 ? 's' : ''}</span>
+      <span style="display:flex;flex-wrap:wrap;gap:8px">
+        ${photos.map((url, i) => `
+          <a href="${url}" target="_blank" class="photo-link">
+            <img src="${url}" class="photo-thumb" alt="Photo incident ${i + 1}">
+          </a>`).join('')}
+      </span>
     </div>
   `);
 
