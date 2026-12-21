@@ -4,6 +4,7 @@ import {
   obtenirObjet,
   modifierObjet,
   basculerDisponibilite,
+  avertirSiNonSynchronise,
   estDisponible,
   immobilisationEnCours,
   joursImmobilises,
@@ -137,6 +138,7 @@ async function basculer(e) {
     objet.immobilisations = await basculerDisponibilite(type, objet, !dispo, date);
     objet.disponible = !dispo;
     rendreTout();
+    avertirSiNonSynchronise(objet.immobilisations);
   } catch (err) {
     console.error(err);
     alert("Erreur lors de la mise à jour.");
@@ -361,6 +363,7 @@ async function proposerRemiseEnService(date) {
   
   try {
     objet.immobilisations = await basculerDisponibilite(type, objet, true, date);
+    avertirSiNonSynchronise(objet.immobilisations);
     objet.disponible = true;
   } catch (err) {
     console.error(err);
@@ -389,12 +392,12 @@ async function initialiser() {
   }
 
   try {
-    objet = await obtenirObjet(type, id);
+    // Les deux lectures partent en même temps (au lieu de l'une après l'autre)
+    [objet, interventions] = await Promise.all([obtenirObjet(type, id), listerInterventions(id)]);
     if (!objet) {
       chargement.textContent = "Introuvable (il a peut-être été supprimé).";
       return;
     }
-    interventions = await listerInterventions(id);
   } catch (e) {
     console.error(e);
     chargement.textContent = "Erreur de chargement.";
