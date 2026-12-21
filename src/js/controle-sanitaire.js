@@ -148,16 +148,6 @@ function rendreSites() {
   });
 }
 
-// Style local (déplaçable dans le CSS si tu préfères)
-const styleSites = document.createElement('style');
-styleSites.textContent = `
-  .vehicule-card.site-faite { opacity: .55; background: #f1f1f1; }
-  .site-badge { display:inline-block; margin-left:6px; padding:2px 8px; border-radius:10px;
-    background:#e6f4ea; color:#1e7e34; font-size:.75rem; font-weight:600; vertical-align:middle; }
-  .site-dernier { font-size:.8rem; color:#666; margin-top:2px; }
-`;
-document.head.appendChild(styleSites);
-
 // Remise à jour : retour sur la page, et franchissement de 4h / 12h page ouverte
 document.addEventListener('visibilitychange', async () => {
   if (!document.hidden && stepSite.classList.contains('active')) { await chargerPassages(); rendreSites(); }

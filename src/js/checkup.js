@@ -250,23 +250,10 @@ async function verifierAnomaliesPersistantes(vehiculeId) {
         const action     = btn.dataset.action;
         const anomalieId = btn.dataset.id;
 
-        // Désactive les boutons de cet item
+        // Verrouille les boutons de cet item et met en avant le choix fait
         const itemBtns = btn.closest('.popup-anomalie').querySelectorAll('.popup-btn');
-        itemBtns.forEach(b => {
-          b.disabled     = true;
-          b.style.opacity = '0.5';
-        });
-        // Reset les styles inline sur tous les boutons
-        itemBtns.forEach(b => {
-          b.style.cssText = 'opacity: 0.4;';
-        });
-
-        // Applique le style sur le bouton cliqué via styles inline directs
-        if (action === 'presente' || action === 'infirmer') {
-          btn.style.cssText = 'opacity: 1 !important; background: var(--danger) !important; color: white !important; font-weight: 700;';
-        } else {
-          btn.style.cssText = 'opacity: 1 !important; background: var(--success) !important; color: white !important; font-weight: 700;';
-        }
+        itemBtns.forEach(b => { b.disabled = true; });
+        btn.classList.add(action === 'presente' || action === 'infirmer' ? 'selected-danger' : 'selected-success');
 
         // Appelle la bonne fonction
         if (action === 'presente')  await confirmerAnomaliePresente(anomalieId);

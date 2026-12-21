@@ -10,107 +10,15 @@ import {
   obtenirPeriode, sauvegarderPeriode,
   assurerDonneesParDefaut
 } from "../planning-dimanches.js";
+import { fmtLong, fmtShort, getSundaysInRange } from "./planning/dates.js";
+import { state, getRelevantSaturdays, agentObj, agentLabel, competenceNom, posteObj, effectifPoste, creneauxPoste, agentsDuPoste, enregistrerCreneaux, retirerAgentDuJour, totalAffecteCount, agentsPresents, checkPosteEligibilite } from "./planning/etat.js";
+import { exporterPlanningExcel, imprimerPlanning, calculerEquiteAgents, exporterEquiteExcel, imprimerEquite } from "./planning/export.js";
+import { autoAssign } from "./planning/repartition.js";
 
 // ---------- état local (miroir de Firestore, tenu à jour après chaque écriture) ----------
-let state = { competences: [], postes: [], agents: [], periode: { debut: "", fin: "" }, dimanches: {} };
 let currentTab = "agents";
 let currentAvailAgent = null;
 let saveTimers = {};
-
-// ---------- dates ----------
-function parseISO(s) { const [y, m, d] = s.split("-").map(Number); return new Date(y, m - 1, d); }
-function toISO(d) { const y = d.getFullYear(), m = String(d.getMonth() + 1).padStart(2, "0"), day = String(d.getDate()).padStart(2, "0"); return `${y}-${m}-${day}`; }
-function addDays(iso, n) { const d = parseISO(iso); d.setDate(d.getDate() + n); return toISO(d); }
-function fmtLong(iso) { if (!iso) return ""; return parseISO(iso).toLocaleDateString("fr-FR", { weekday: "short", day: "2-digit", month: "short", year: "numeric" }); }
-function fmtShort(iso) { if (!iso) return ""; return parseISO(iso).toLocaleDateString("fr-FR", { day: "2-digit", month: "2-digit" }); }
-function getSundaysInRange(startIso, endIso) {
-  if (!startIso || !endIso) return [];
-  const out = []; let cur = parseISO(startIso); const end = parseISO(endIso);
-  while (cur <= end) { if (cur.getDay() === 0) out.push(toISO(cur)); cur.setDate(cur.getDate() + 1); }
-  return out;
-}
-function getRelevantSaturdays() {
-  // Uniquement les dimanches de la période en cours (sinon tout l'historique, 2026 compris, s'affiche)
-  const { debut, fin } = state.periode;
-  const dates = Object.keys(state.dimanches).filter((d) => parseISO(d).getDay() === 0 && (!debut || !fin || (d >= debut && d <= fin)));
-  if (dates.length === 0) return [];
-  const set = new Set();
-  dates.forEach((sun) => { set.add(addDays(sun, -1)); set.add(addDays(sun, 6)); });
-  return Array.from(set).sort();
-}
-
-// ---------- helpers état ----------
-function agentObj(id) { return state.agents.find((a) => a.id === id); }
-function agentLabel(id) { const a = agentObj(id); return a ? a.initiales : "(supprimé)"; }
-function competenceNom(id) { const c = state.competences.find((c) => c.id === id); return c ? c.nom : ""; }
-function posteObj(id) { return state.postes.find((p) => p.id === id); }
-// Affectations d'un jour : { posteId: [agentId|null, …] } (ancien format : un seul agentId).
-// Effectif requis par poste : { posteId: n } (1 par défaut) — ex. 2 balayeuses le même jour.
-function effectifPoste(s, pid) { return Math.max(1, parseInt((s.effectifs || {})[pid], 10) || 1); }
-function creneauxPoste(s, pid) {
-  const v = (s.affectations || {})[pid];
-  const brut = Array.isArray(v) ? v : (v ? [v] : []);
-  return Array.from({ length: effectifPoste(s, pid) }, (_, i) => brut[i] || null);
-}
-function agentsDuPoste(s, pid) { return creneauxPoste(s, pid).filter(Boolean); }
-function enregistrerCreneaux(s, pid, creneaux) {
-  s.affectations = s.affectations || {};
-  s.affectations[pid] = creneaux.some(Boolean) ? creneaux : null;
-}
-function retirerAgentDuJour(s, agentId) {
-  Object.keys(s.affectations || {}).forEach((pid) => {
-    const c = creneauxPoste(s, pid);
-    if (c.includes(agentId)) enregistrerCreneaux(s, pid, c.map((x) => (x === agentId ? null : x)));
-  });
-}
-function agentEstAffecte(s, agentId) {
-  return Object.keys(s.affectations || {}).some((pid) => creneauxPoste(s, pid).includes(agentId));
-}
-function totalAffecteCount(agentId) {
-  return Object.values(state.dimanches).filter((s) => agentEstAffecte(s, agentId)).length;
-}
-function affectesCeDimanche(dateISO) {
-  const s = state.dimanches[dateISO];
-  const out = new Set();
-  Object.keys(s.affectations || {}).forEach((pid) => creneauxPoste(s, pid).forEach((id) => id && out.add(id)));
-  return out;
-}
-
-// ---------- éligibilité ----------
-function estEnConges(agent, dateISO) {
-  // Périodes de congés (nouveau modèle)
-  const enPeriode = (agent.conges || []).some((p) => dateISO >= p.debut && dateISO <= p.fin);
-  if (enPeriode) return true;
-  // Compatibilité avec l'ancien modèle (dimanches cochés un par un)
-  return (agent.vacances || []).includes(dateISO);
-}
-// Agents qui ne sont pas en congés ce dimanche-là
-function agentsPresents(dateISO) {
-  return state.agents.filter((a) => !estEnConges(a, dateISO)).map((a) => a.id);
-}
-function checkBaseEligibilite(agentId, dateISO) {
-  const raisons = [];
-  const agent = agentObj(agentId);
-  if (!agent) return raisons;
-  if (estEnConges(agent, dateISO)) raisons.push("en congés cette semaine");
-  if (parseISO(dateISO).getDay() === 0) { // règle des samedis travaillés : uniquement pour un dimanche
-    const satAvant = addDays(dateISO, -1);
-    const satApres = addDays(dateISO, 6);
-    const travailles = agent.samedisTravailles || [];
-    if (travailles.includes(satAvant)) raisons.push(`travaille le samedi précédent (${fmtShort(satAvant)})`);
-    if (travailles.includes(satApres)) raisons.push(`travaille le samedi suivant (${fmtShort(satApres)})`);
-  }
-  return raisons;
-}
-function checkPosteEligibilite(agentId, dateISO, poste) {
-  const raisons = checkBaseEligibilite(agentId, dateISO);
-  const agent = agentObj(agentId);
-  if (poste.competenceId && agent && !(agent.competences || []).includes(poste.competenceId)) {
-    raisons.push("compétence manquante : " + competenceNom(poste.competenceId));
-  }
-  if (agent && (agent.restrictions || []).includes(poste.id)) raisons.push("restriction sur ce poste");
-  return { eligible: raisons.length === 0, raisons };
-}
 
 // ---------- sauvegarde différée (regroupe les clics rapprochés) ----------
 function debouncedSaveAgent(agent) {
@@ -802,158 +710,6 @@ function renderSundayCard(sun) {
   return card;
 }
 
-function telechargerExcel(nomFichier, feuilles) {
-  if (typeof XLSX === "undefined") {
-    alert("La bibliothèque d'export Excel n'a pas pu se charger. Vérifie ta connexion et réessaie.");
-    return;
-  }
-  const wb = XLSX.utils.book_new();
-  feuilles.forEach(({ nom, lignes }) => {
-    const ws = XLSX.utils.aoa_to_sheet(lignes);
-    XLSX.utils.book_append_sheet(wb, ws, nom.slice(0, 31));
-  });
-  XLSX.writeFile(wb, nomFichier);
-}
-
-function exporterPlanningExcel() {
-  const sundayDates = Object.keys(state.dimanches).sort();
-  const lignes = [["Date", "Poste", "Compétence requise", "Agent (initiales/surnom)", "Nom complet (à compléter)"]];
-  sundayDates.forEach((sun) => {
-    const s = state.dimanches[sun];
-    const actifs = state.postes.filter((p) => !(s.postesDesactives || []).includes(p.id));
-    actifs.forEach((poste) => {
-      creneauxPoste(s, poste.id).forEach((assignedId) => {
-        lignes.push([
-          fmtLong(sun),
-          poste.nom,
-          poste.competenceId ? competenceNom(poste.competenceId) : "",
-          assignedId ? agentLabel(assignedId) : "",
-          ""
-        ]);
-      });
-    });
-  });
-  telechargerExcel("planning-dimanches.xlsx", [{ nom: "Planning", lignes }]);
-}
-
-function imprimerPlanning() {
-  let area = document.getElementById("pd-print-area");
-  if (!area) {
-    area = document.createElement("div");
-    area.id = "pd-print-area";
-    document.body.appendChild(area);
-  }
-
-  const sundayDates = Object.keys(state.dimanches).sort();
-  let html = `<h1>Planning</h1>`;
-  if (state.periode.debut && state.periode.fin) {
-    html += `<p class="pd-print-periode">Du ${fmtLong(state.periode.debut)} au ${fmtLong(state.periode.fin)}</p>`;
-  }
-  html += `<table class="pd-print-table"><thead><tr><th>Date</th><th>Poste</th><th>Agent</th></tr></thead><tbody>`;
-
-  sundayDates.forEach((sun) => {
-    const s = state.dimanches[sun];
-    const actifs = state.postes.filter((p) => !(s.postesDesactives || []).includes(p.id));
-    if (actifs.length === 0) return;
-    const places = [];
-    actifs.forEach((poste) => creneauxPoste(s, poste.id).forEach((agentId) => places.push({ poste, agentId })));
-    places.forEach(({ poste, agentId }, idx) => {
-      html += `<tr class="${idx === 0 ? "pd-print-first-row" : ""}">`;
-      html += `<td>${idx === 0 ? fmtLong(sun) : ""}</td>`;
-      html += `<td>${poste.nom}</td>`;
-      html += `<td>${agentId ? agentLabel(agentId) : "—"}</td>`;
-      html += `</tr>`;
-    });
-  });
-  html += `</tbody></table>`;
-
-  area.innerHTML = html;
-  window.print();
-}
-
-async function autoAssign() {
-  const sundayDates = Object.keys(state.dimanches).sort();
-  for (const sun of sundayDates) {
-    const s = state.dimanches[sun];
-    s.volontaires = s.volontaires || []; s.affectations = s.affectations || {}; s.postesDesactives = s.postesDesactives || [];
-    const actifs = state.postes.filter((p) => !s.postesDesactives.includes(p.id));
-
-    function eligiblesPour(poste) {
-      const occupes = affectesCeDimanche(sun);
-      return s.volontaires.filter((id) => !occupes.has(id)).filter((id) => checkPosteEligibilite(id, sun, poste).eligible);
-    }
-
-    const ordre = [...actifs].sort((a, b) => eligiblesPour(a).length - eligiblesPour(b).length);
-    let modifie = false;
-    ordre.forEach((poste) => {
-      creneauxPoste(s, poste.id).forEach((deja, i) => {
-        if (deja) return;
-        const candidats = eligiblesPour(poste).map((id) => ({ id, count: totalAffecteCount(id), label: agentLabel(id) }));
-        candidats.sort((a, b) => a.count - b.count || a.label.localeCompare(b.label));
-        if (candidats.length > 0) {
-          const cr = creneauxPoste(s, poste.id);
-          cr[i] = candidats[0].id;
-          enregistrerCreneaux(s, poste.id, cr);
-          modifie = true;
-        }
-      });
-    });
-    if (modifie) await sauvegarderDimanche(sun, s);
-  }
-}
-
-// ---------- Équité ----------
-function calculerEquiteAgents() {
-  const counts = state.agents.map((a) => {
-    const dates = Object.keys(state.dimanches).filter((sun) => agentEstAffecte(state.dimanches[sun], a.id)).sort();
-    const details = dates.map((sun) => {
-      const s = state.dimanches[sun];
-      const pid = Object.keys(s.affectations || {}).find((k) => creneauxPoste(s, k).includes(a.id));
-      const p = posteObj(pid);
-      return `${fmtShort(sun)} (${p ? p.nom : "?"})`;
-    });
-    return { agent: a, count: dates.length, details };
-  });
-  counts.sort((x, y) => y.count - x.count);
-  return counts;
-}
-
-function exporterEquiteExcel() {
-  const counts = calculerEquiteAgents();
-  const lignes = [["Agent (initiales/surnom)", "Nom complet (à compléter)", "Nombre de dimanches", "Détail (date - poste)"]];
-  counts.forEach((c) => {
-    lignes.push([c.agent.initiales, "", c.count, c.details.join(" ; ")]);
-  });
-  telechargerExcel("equite-dimanches.xlsx", [{ nom: "Équité", lignes }]);
-}
-
-function imprimerEquite() {
-  let area = document.getElementById("pd-print-area");
-  if (!area) {
-    area = document.createElement("div");
-    area.id = "pd-print-area";
-    document.body.appendChild(area);
-  }
-
-  const counts = calculerEquiteAgents();
-  const maxCount = Math.max(1, ...counts.map((c) => c.count));
-  let html = `<h1>Équité entre agents — planning des dimanches</h1>`;
-  if (state.periode.debut && state.periode.fin) {
-    html += `<p class="pd-print-periode">Du ${fmtLong(state.periode.debut)} au ${fmtLong(state.periode.fin)}</p>`;
-  }
-  html += `<table class="pd-print-table"><thead><tr><th>Agent</th><th>Dimanches</th><th>Répartition</th><th>Détail</th></tr></thead><tbody>`;
-  counts.forEach((c) => {
-    const pct = Math.round((c.count / maxCount) * 100);
-    html += `<tr><td>${c.agent.initiales}</td><td>${c.count}</td>`;
-    html += `<td><div class="pd-print-bar-wrap"><div class="pd-print-bar-fill" style="width:${pct}%;"></div></div></td>`;
-    html += `<td>${c.details.join(", ") || "—"}</td></tr>`;
-  });
-  html += `</tbody></table>`;
-
-  area.innerHTML = html;
-  window.print();
-}
-
 function renderEquiteTab() {
   const wrap = document.createElement("div");
 
@@ -1035,7 +791,7 @@ export async function initPlanningDimanches() {
     const [competences, postes, agents, dimanches, periode] = await Promise.all([
       listerCompetences(), listerPostes(), listerAgents(), listerDimanches(), obtenirPeriode()
     ]);
-    state = { competences, postes, agents, periode, dimanches };
+    Object.assign(state, { competences, postes, agents, periode, dimanches });
     if (loadingEl) loadingEl.classList.add("hidden");
     document.getElementById("pd-app").classList.remove("hidden");
     render();

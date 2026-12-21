@@ -391,10 +391,11 @@
   border-radius: 8px;
   font-size: 0.85rem;
   font-weight: 600;
-  cursor: pointer !important;
-  transition: all 0.15s transform 0.2s ease;
-  pointer-events: all !important;
+  cursor: pointer;
+  transition: background 0.15s, color 0.15s, transform 0.2s ease, opacity 0.15s;
 }
+
+.popup-btn:disabled { opacity: 0.4; cursor: default; }
 
 .popup-btn-danger {
   background: #fce8e6;
@@ -417,15 +418,17 @@
 }
 
 .popup-btn.selected-danger {
-  background: var(--danger) !important;
-  color:  white !important;
-  opacity: 1 !important;
+  background: var(--danger);
+  color: white;
+  font-weight: 700;
+  opacity: 1;
 }
 
 .popup-btn.selected-success {
-  background: var(--success) !important;
-  color: white !important;
-  opacity: 1 !important;
+  background: var(--success);
+  color: white;
+  font-weight: 700;
+  opacity: 1;
 }
 
 .popup-btn:hover:not(:disabled) {
