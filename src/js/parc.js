@@ -288,6 +288,15 @@ export function joursImmobilises(objet, annee = null) {
 }
 
 // Passe un objet en disponible / indisponible et tient à jour les périodes
+// Prévient l'admin si le statut n'a pas pu être répercuté côté check-up (agents)
+export function avertirSiNonSynchronise(periodes) {
+  if (periodes.synchro === "non-lie") {
+    alert("Statut mis à jour dans le parc, mais ce véhicule n'est lié à aucun véhicule du check-up (numéro d'inventaire ou immatriculation introuvable). Les agents le voient donc encore comme avant.\n\nLie-le avec ✏️ dans la liste du parc.");
+  } else if (periodes.synchro === "erreur") {
+    alert("Statut mis à jour dans le parc, mais la synchronisation avec le check-up a échoué (voir la console). Réessaie ou préviens-moi.");
+  }
+}
+
 export async function basculerDisponibilite(type, objet, disponible, dateISO = aujourdhuiISO()) {
   const periodes = (objet.immobilisations || []).map((p) => ({ ...p }));
 
@@ -305,13 +314,38 @@ export async function basculerDisponibilite(type, objet, disponible, dateISO = a
   await updateDoc(doc(db, COLLECTIONS[type], objet.id), champs);
 
   // Synchronise avec le véhicule du check-up (grisé côté agent)
-  if (type === "vehicule" && objet.vehiculeCheckupId) {
-    try {
-      await updateDoc(doc(db, VEHICULES_CHECKUP, objet.vehiculeCheckupId), { disponible });
-    } catch (e) {
-      console.warn("Synchronisation avec le véhicule du check-up impossible :", e);
+  // Résultat consultable par l'appelant : periodes.synchro = "ok" | "non-lie" | "erreur" | "sans-objet"
+  let synchro = "sans-objet";
+  if (type === "vehicule") {
+    synchro = "ok";
+    let checkupId = objet.vehiculeCheckupId;
+
+    // Pas encore lié : on tente la liaison automatique (même numéro d'inventaire / immatriculation)
+    if (!checkupId) {
+      try {
+        const candidats = (await listerVehiculesCheckup()).filter((c) => correspondent(objet, c));
+        if (candidats.length === 1) {
+          checkupId = candidats[0].id;
+          await updateDoc(doc(db, COLLECTIONS.vehicule, objet.id), { vehiculeCheckupId: checkupId });
+          objet.vehiculeCheckupId = checkupId;
+        }
+      } catch (e) {
+        console.warn("Liaison automatique impossible :", e);
+      }
+    }
+
+    if (!checkupId) {
+      synchro = "non-lie";
+    } else {
+      try {
+        await updateDoc(doc(db, VEHICULES_CHECKUP, checkupId), { disponible });
+      } catch (e) {
+        console.warn("Synchronisation avec le véhicule du check-up impossible :", e);
+        synchro = "erreur";
+      }
     }
   }
+  periodes.synchro = synchro;
 
   return periodes;
 }

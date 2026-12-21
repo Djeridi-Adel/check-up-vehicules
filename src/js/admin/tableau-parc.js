@@ -6,6 +6,7 @@ import {
   listerObjets,
   listerVehiculesCheckup,
   basculerDisponibilite,
+  avertirSiNonSynchronise,
   modifierVehicule,
   lierVehicule,
   delierVehicule,
@@ -462,6 +463,7 @@ async function basculerRapide(type, o) {
     o.disponible = !dispo;
     if (type === "cellule") o.actif = !dispo;
     rendre();
+    avertirSiNonSynchronise(o.immobilisations);
   } catch (e) {
     console.error(e);
     alert("Erreur lors de la mise à jour.");

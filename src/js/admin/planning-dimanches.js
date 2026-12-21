@@ -6,7 +6,7 @@ import {
   listerCompetences, creerCompetence, supprimerCompetence,
   listerPostes, creerPoste, modifierPoste, supprimerPoste,
   listerAgents, creerAgent, modifierAgent, supprimerAgent,
-  listerDimanches, assurerDimanche, sauvegarderDimanche, supprimerDimanche,
+  listerDimanches, assurerDimanche, creerDimanchesManquants, sauvegarderVolontaires, sauvegarderDimanche, supprimerDimanche,
   obtenirPeriode, sauvegarderPeriode,
   assurerDonneesParDefaut
 } from "../planning-dimanches.js";
@@ -30,7 +30,9 @@ function getSundaysInRange(startIso, endIso) {
   return out;
 }
 function getRelevantSaturdays() {
-  const dates = Object.keys(state.dimanches);
+  // Uniquement les dimanches de la période en cours (sinon tout l'historique, 2026 compris, s'affiche)
+  const { debut, fin } = state.periode;
+  const dates = Object.keys(state.dimanches).filter((d) => parseISO(d).getDay() === 0 && (!debut || !fin || (d >= debut && d <= fin)));
   if (dates.length === 0) return [];
   const set = new Set();
   dates.forEach((sun) => { set.add(addDays(sun, -1)); set.add(addDays(sun, 6)); });
@@ -42,12 +44,36 @@ function agentObj(id) { return state.agents.find((a) => a.id === id); }
 function agentLabel(id) { const a = agentObj(id); return a ? a.initiales : "(supprimé)"; }
 function competenceNom(id) { const c = state.competences.find((c) => c.id === id); return c ? c.nom : ""; }
 function posteObj(id) { return state.postes.find((p) => p.id === id); }
+// Affectations d'un jour : { posteId: [agentId|null, …] } (ancien format : un seul agentId).
+// Effectif requis par poste : { posteId: n } (1 par défaut) — ex. 2 balayeuses le même jour.
+function effectifPoste(s, pid) { return Math.max(1, parseInt((s.effectifs || {})[pid], 10) || 1); }
+function creneauxPoste(s, pid) {
+  const v = (s.affectations || {})[pid];
+  const brut = Array.isArray(v) ? v : (v ? [v] : []);
+  return Array.from({ length: effectifPoste(s, pid) }, (_, i) => brut[i] || null);
+}
+function agentsDuPoste(s, pid) { return creneauxPoste(s, pid).filter(Boolean); }
+function enregistrerCreneaux(s, pid, creneaux) {
+  s.affectations = s.affectations || {};
+  s.affectations[pid] = creneaux.some(Boolean) ? creneaux : null;
+}
+function retirerAgentDuJour(s, agentId) {
+  Object.keys(s.affectations || {}).forEach((pid) => {
+    const c = creneauxPoste(s, pid);
+    if (c.includes(agentId)) enregistrerCreneaux(s, pid, c.map((x) => (x === agentId ? null : x)));
+  });
+}
+function agentEstAffecte(s, agentId) {
+  return Object.keys(s.affectations || {}).some((pid) => creneauxPoste(s, pid).includes(agentId));
+}
 function totalAffecteCount(agentId) {
-  return Object.values(state.dimanches).filter((s) => Object.values(s.affectations || {}).includes(agentId)).length;
+  return Object.values(state.dimanches).filter((s) => agentEstAffecte(s, agentId)).length;
 }
 function affectesCeDimanche(dateISO) {
   const s = state.dimanches[dateISO];
-  return new Set(Object.values(s.affectations || {}).filter(Boolean));
+  const out = new Set();
+  Object.keys(s.affectations || {}).forEach((pid) => creneauxPoste(s, pid).forEach((id) => id && out.add(id)));
+  return out;
 }
 
 // ---------- éligibilité ----------
@@ -58,16 +84,22 @@ function estEnConges(agent, dateISO) {
   // Compatibilité avec l'ancien modèle (dimanches cochés un par un)
   return (agent.vacances || []).includes(dateISO);
 }
+// Agents qui ne sont pas en congés ce dimanche-là
+function agentsPresents(dateISO) {
+  return state.agents.filter((a) => !estEnConges(a, dateISO)).map((a) => a.id);
+}
 function checkBaseEligibilite(agentId, dateISO) {
   const raisons = [];
   const agent = agentObj(agentId);
   if (!agent) return raisons;
   if (estEnConges(agent, dateISO)) raisons.push("en congés cette semaine");
-  const satAvant = addDays(dateISO, -1);
-  const satApres = addDays(dateISO, 6);
-  const travailles = agent.samedisTravailles || [];
-  if (travailles.includes(satAvant)) raisons.push(`travaille le samedi précédent (${fmtShort(satAvant)})`);
-  if (travailles.includes(satApres)) raisons.push(`travaille le samedi suivant (${fmtShort(satApres)})`);
+  if (parseISO(dateISO).getDay() === 0) { // règle des samedis travaillés : uniquement pour un dimanche
+    const satAvant = addDays(dateISO, -1);
+    const satApres = addDays(dateISO, 6);
+    const travailles = agent.samedisTravailles || [];
+    if (travailles.includes(satAvant)) raisons.push(`travaille le samedi précédent (${fmtShort(satAvant)})`);
+    if (travailles.includes(satApres)) raisons.push(`travaille le samedi suivant (${fmtShort(satApres)})`);
+  }
   return raisons;
 }
 function checkPosteEligibilite(agentId, dateISO, poste) {
@@ -148,7 +180,7 @@ function renderTabs() {
   const incomplet = Object.keys(state.dimanches).filter((sun) => {
     const s = state.dimanches[sun];
     const actifs = state.postes.filter((p) => !(s.postesDesactives || []).includes(p.id));
-    return actifs.some((p) => !(s.affectations || {})[p.id]);
+    return actifs.some((p) => agentsDuPoste(s, p.id).length < effectifPoste(s, p.id));
   }).length;
   TABS.forEach((t) => {
     const btn = document.createElement("button");
@@ -219,7 +251,7 @@ function renderAgentsTab() {
           Object.keys(state.dimanches).forEach((sun) => {
             const s = state.dimanches[sun];
             s.volontaires = (s.volontaires || []).filter((id) => id !== a.id);
-            Object.keys(s.affectations || {}).forEach((pid) => { if (s.affectations[pid] === a.id) s.affectations[pid] = null; });
+            retirerAgentDuJour(s, a.id);
           });
           if (currentAvailAgent === a.id) currentAvailAgent = null;
           render();
@@ -499,26 +531,21 @@ function renderPlanningTab() {
     try {
       state.periode = { debut: start, fin: end };
       await sauvegarderPeriode(start, end);
-      const sundays = getSundaysInRange(start, end);
-      for (const sun of sundays) {
-        if (!state.dimanches[sun]) {
-          state.dimanches[sun] = await assurerDimanche(sun);
-        }
-      }
+      const manquants = getSundaysInRange(start, end).filter((sun) => !state.dimanches[sun]);
+      Object.assign(state.dimanches, await creerDimanchesManquants(manquants));
       render();
-    } catch (e) { console.error(e); alert("Erreur lors de la génération."); }
+    } catch (e) { console.error(e); alert("Erreur lors de la génération : " + (e.message || e)); }
     finally { genBtn.disabled = false; }
   });
   bar.appendChild(genBtn);
   periodPanel.appendChild(bar);
 
   const addForm = document.createElement("div"); addForm.className = "pd-add-sunday-form";
-  addForm.innerHTML = `<div class="pd-field"><label>Ajouter un dimanche ponctuel</label><input type="date" id="pd-extra-sunday"></div>`;
+  addForm.innerHTML = `<div class="pd-field"><label>Ajouter une date ponctuelle (ex. un samedi)</label><input type="date" id="pd-extra-sunday"></div>`;
   const addExtraBtn = document.createElement("button"); addExtraBtn.className = "btn-secondary"; addExtraBtn.textContent = "Ajouter";
   addExtraBtn.addEventListener("click", async () => {
     const v = document.getElementById("pd-extra-sunday").value; if (!v) return;
-    if (parseISO(v).getDay() !== 0) { alert("La date choisie n'est pas un dimanche."); return; }
-    if (state.dimanches[v]) return;
+    if (state.dimanches[v]) { alert("Cette date est déjà dans le planning."); return; }
     try { state.dimanches[v] = await assurerDimanche(v); render(); }
     catch (e) { console.error(e); alert("Erreur lors de l'ajout."); }
   });
@@ -544,6 +571,22 @@ function renderPlanningTab() {
   const actRow = document.createElement("div"); actRow.className = "pd-row";
   const autoBtn = document.createElement("button"); autoBtn.className = "btn-primary"; autoBtn.textContent = "Répartir automatiquement (postes restants)";
   autoBtn.addEventListener("click", async () => { autoBtn.disabled = true; await autoAssign(); autoBtn.disabled = false; render(); });
+  const tousBtn = document.createElement("button"); tousBtn.className = "btn-secondary"; tousBtn.textContent = "👥 Tous les agents volontaires";
+  tousBtn.addEventListener("click", async () => {
+    if (!confirm(`Déclarer tous les agents volontaires sur les ${sundayDates.length} dimanches ?\n\nLes agents en congés ce jour-là sont exclus. Les volontaires déjà enregistrés et les affectations ne sont pas modifiés : tu retires ensuite ceux qui ne le sont pas.`)) return;
+    tousBtn.disabled = true;
+    try {
+      const maj = {};
+      sundayDates.forEach((sun) => {
+        const s = state.dimanches[sun];
+        s.volontaires = Array.from(new Set([...(s.volontaires || []), ...agentsPresents(sun)]));
+        maj[sun] = s.volontaires;
+      });
+      await sauvegarderVolontaires(maj);
+      render();
+    } catch (e) { console.error(e); alert("Erreur : " + (e.message || e)); }
+    finally { tousBtn.disabled = false; }
+  });
   const resetBtn = document.createElement("button"); resetBtn.className = "btn-secondary"; resetBtn.textContent = "Réinitialiser toutes les affectations";
   resetBtn.addEventListener("click", async () => {
     if (!confirm("Retirer toutes les affectations actuelles (les volontaires restent enregistrés) ?")) return;
@@ -561,7 +604,7 @@ function renderPlanningTab() {
   printBtn.addEventListener("click", () => imprimerPlanning());
   const excelBtn = document.createElement("button"); excelBtn.className = "btn-secondary"; excelBtn.textContent = "📊 Exporter en Excel";
   excelBtn.addEventListener("click", () => exporterPlanningExcel());
-  actRow.appendChild(autoBtn); actRow.appendChild(resetBtn); actRow.appendChild(printBtn); actRow.appendChild(excelBtn);
+  actRow.appendChild(autoBtn); actRow.appendChild(tousBtn); actRow.appendChild(resetBtn); actRow.appendChild(printBtn); actRow.appendChild(excelBtn);
   actionsPanel.appendChild(actRow);
   wrap.appendChild(actionsPanel);
 
@@ -578,8 +621,9 @@ function renderSundayCard(sun) {
   s.affectations = s.affectations || {};
   s.postesDesactives = s.postesDesactives || [];
   const actifs = state.postes.filter((p) => !s.postesDesactives.includes(p.id));
-  const rempli = actifs.filter((p) => s.affectations[p.id]).length;
-  const complet = actifs.length > 0 && rempli >= actifs.length;
+  const total = actifs.reduce((n, p) => n + effectifPoste(s, p.id), 0);
+  const rempli = actifs.reduce((n, p) => n + agentsDuPoste(s, p.id).length, 0);
+  const complet = total > 0 && rempli >= total;
 
   const card = document.createElement("div");
   card.className = "pd-sunday-card " + (complet ? "complete" : "incomplete");
@@ -589,11 +633,11 @@ function renderSundayCard(sun) {
   head.appendChild(left);
   const right = document.createElement("div"); right.className = "pd-row";
   const status = document.createElement("span"); status.className = "pd-fill-status " + (complet ? "complete" : "incomplete");
-  status.textContent = `${rempli}/${actifs.length}`;
+  status.textContent = `${rempli}/${total}`;
   right.appendChild(status);
-  const delBtn = document.createElement("button"); delBtn.className = "pd-del-sunday"; delBtn.title = "Supprimer ce dimanche"; delBtn.textContent = "✕";
+  const delBtn = document.createElement("button"); delBtn.className = "pd-del-sunday"; delBtn.title = "Supprimer cette date"; delBtn.textContent = "✕";
   delBtn.addEventListener("click", async () => {
-    if (!confirm("Retirer ce dimanche du planning ?")) return;
+    if (!confirm("Retirer cette date du planning ?")) return;
     try { await supprimerDimanche(sun); delete state.dimanches[sun]; render(); }
     catch (e) { console.error(e); alert("Erreur lors de la suppression."); }
   });
@@ -602,6 +646,24 @@ function renderSundayCard(sun) {
   card.appendChild(head);
 
   const volTitle = document.createElement("div"); volTitle.className = "pd-chip-title"; volTitle.textContent = "Volontaires";
+  const toutsBtn = document.createElement("button"); toutsBtn.type = "button"; toutsBtn.className = "btn-secondary"; toutsBtn.textContent = "Tous";
+  toutsBtn.style.cssText = "margin-left:10px;padding:2px 10px;font-size:.8rem";
+  toutsBtn.title = "Tous les agents (hors congés) sont volontaires ce jour-là";
+  toutsBtn.addEventListener("click", () => {
+    s.volontaires = Array.from(new Set([...s.volontaires, ...agentsPresents(sun)]));
+    debouncedSaveDimanche(sun);
+    render();
+  });
+  const aucunBtn = document.createElement("button"); aucunBtn.type = "button"; aucunBtn.className = "btn-secondary"; aucunBtn.textContent = "Aucun";
+  aucunBtn.style.cssText = "margin-left:6px;padding:2px 10px;font-size:.8rem";
+  aucunBtn.title = "Retirer tous les volontaires (et leurs affectations) de ce jour";
+  aucunBtn.addEventListener("click", () => {
+    s.volontaires = [];
+    Object.keys(s.affectations || {}).forEach((pid) => { s.affectations[pid] = null; });
+    debouncedSaveDimanche(sun);
+    render();
+  });
+  volTitle.appendChild(toutsBtn); volTitle.appendChild(aucunBtn);
   card.appendChild(volTitle);
   const volGrid = document.createElement("div"); volGrid.className = "pd-chip-grid";
   state.agents.forEach((a) => {
@@ -612,7 +674,7 @@ function renderSundayCard(sun) {
       const idx = s.volontaires.indexOf(a.id);
       if (idx >= 0) {
         s.volontaires.splice(idx, 1);
-        Object.keys(s.affectations).forEach((pid) => { if (s.affectations[pid] === a.id) s.affectations[pid] = null; });
+        retirerAgentDuJour(s, a.id);
       } else s.volontaires.push(a.id);
       debouncedSaveDimanche(sun);
       render();
@@ -622,7 +684,7 @@ function renderSundayCard(sun) {
   card.appendChild(volGrid);
 
   if (s.volontaires.length === 0) {
-    const none = document.createElement("div"); none.className = "pd-empty-inline"; none.textContent = "Aucun volontaire enregistré pour ce dimanche.";
+    const none = document.createElement("div"); none.className = "pd-empty-inline"; none.textContent = "Aucun volontaire enregistré pour ce jour.";
     card.appendChild(none);
     return card;
   }
@@ -639,11 +701,35 @@ function renderSundayCard(sun) {
     bhead.appendChild(bname);
 
     const bright = document.createElement("div"); bright.className = "pd-row";
-    const assignedId = s.affectations[poste.id];
     if (desactive) {
       const filledLabel = document.createElement("span"); filledLabel.className = "pd-post-filled";
       filledLabel.textContent = "non requis";
       bright.appendChild(filledLabel);
+    }
+    if (!desactive) {
+      // Effectif requis ce jour-là (ex. 2 balayeuses)
+      const n = effectifPoste(s, poste.id);
+      const stepper = document.createElement("span");
+      stepper.style.cssText = "display:inline-flex;align-items:center;gap:6px;margin-right:12px;font-size:.85rem";
+      const moins = document.createElement("button"); moins.type = "button"; moins.className = "btn-secondary"; moins.textContent = "−";
+      moins.style.cssText = "padding:0 9px;line-height:1.5"; moins.disabled = n <= 1; moins.title = "Un agent de moins sur ce poste";
+      const plus = document.createElement("button"); plus.type = "button"; plus.className = "btn-secondary"; plus.textContent = "+";
+      plus.style.cssText = "padding:0 9px;line-height:1.5"; plus.title = "Un agent de plus sur ce poste";
+      const valeur = document.createElement("span"); valeur.textContent = `${n} agent${n > 1 ? "s" : ""}`;
+      moins.addEventListener("click", () => {
+        const cr = creneauxPoste(s, poste.id);
+        const retire = cr[n - 1];
+        if (retire && !confirm(`${agentLabel(retire)} sera retiré de ce poste. Continuer ?`)) return;
+        s.effectifs = { ...(s.effectifs || {}), [poste.id]: n - 1 };
+        enregistrerCreneaux(s, poste.id, cr.slice(0, n - 1));
+        debouncedSaveDimanche(sun); render();
+      });
+      plus.addEventListener("click", () => {
+        s.effectifs = { ...(s.effectifs || {}), [poste.id]: n + 1 };
+        debouncedSaveDimanche(sun); render();
+      });
+      stepper.appendChild(moins); stepper.appendChild(valeur); stepper.appendChild(plus);
+      bright.appendChild(stepper);
     }
     const toggleLabel = document.createElement("label"); toggleLabel.className = "pd-post-toggle";
     const toggleInput = document.createElement("input"); toggleInput.type = "checkbox"; toggleInput.checked = !desactive;
@@ -654,54 +740,61 @@ function renderSundayCard(sun) {
       render();
     });
     toggleLabel.appendChild(toggleInput);
-    toggleLabel.appendChild(document.createTextNode("requis ce dimanche"));
+    toggleLabel.appendChild(document.createTextNode("requis ce jour"));
     bright.appendChild(toggleLabel);
     bhead.appendChild(bright);
     block.appendChild(bhead);
 
     if (!desactive) {
-      const selectRow = document.createElement("div"); selectRow.className = "pd-post-select-row";
-      const select = document.createElement("select"); select.className = "pd-post-select";
-      const emptyOpt = document.createElement("option"); emptyOpt.value = ""; emptyOpt.textContent = "— Non pourvu —";
-      select.appendChild(emptyOpt);
-      s.volontaires.forEach((agentId) => {
-        const elig = checkPosteEligibilite(agentId, sun, poste);
-        const opt = document.createElement("option");
-        opt.value = agentId;
-        opt.textContent = agentLabel(agentId) + (elig.eligible ? "" : " ⚠");
-        if (assignedId === agentId) opt.selected = true;
-        select.appendChild(opt);
-      });
-      if (assignedId && !s.volontaires.includes(assignedId)) {
-        // agent affecté mais retiré des volontaires depuis : on le garde visible pour ne pas le perdre en silence
-        const opt = document.createElement("option");
-        opt.value = assignedId; opt.textContent = agentLabel(assignedId) + " (non volontaire)"; opt.selected = true;
-        select.appendChild(opt);
-      }
-      select.addEventListener("change", () => {
-        const agentId = select.value || null;
-        if (agentId) {
+      const creneaux = creneauxPoste(s, poste.id);
+      creneaux.forEach((assignedId, i) => {
+        const selectRow = document.createElement("div"); selectRow.className = "pd-post-select-row";
+        const select = document.createElement("select"); select.className = "pd-post-select";
+        const emptyOpt = document.createElement("option"); emptyOpt.value = "";
+        emptyOpt.textContent = creneaux.length > 1 ? `— Place ${i + 1} non pourvue —` : "— Non pourvu —";
+        select.appendChild(emptyOpt);
+        s.volontaires.forEach((agentId) => {
+          if (creneaux.includes(agentId) && creneaux[i] !== agentId) return; // déjà sur une autre place de ce poste
           const elig = checkPosteEligibilite(agentId, sun, poste);
-          if (!elig.eligible) {
-            const ok = confirm(`${agentLabel(agentId)} ne respecte pas une contrainte :\n- ${elig.raisons.join("\n- ")}\n\nAffecter quand même ?`);
-            if (!ok) { select.value = assignedId || ""; return; }
+          const opt = document.createElement("option");
+          opt.value = agentId;
+          opt.textContent = agentLabel(agentId) + (elig.eligible ? "" : " ⚠");
+          if (assignedId === agentId) opt.selected = true;
+          select.appendChild(opt);
+        });
+        if (assignedId && !s.volontaires.includes(assignedId)) {
+          // agent affecté mais retiré des volontaires depuis : on le garde visible pour ne pas le perdre en silence
+          const opt = document.createElement("option");
+          opt.value = assignedId; opt.textContent = agentLabel(assignedId) + " (non volontaire)"; opt.selected = true;
+          select.appendChild(opt);
+        }
+        select.addEventListener("change", () => {
+          const agentId = select.value || null;
+          if (agentId) {
+            const elig = checkPosteEligibilite(agentId, sun, poste);
+            if (!elig.eligible) {
+              const ok = confirm(`${agentLabel(agentId)} ne respecte pas une contrainte :\n- ${elig.raisons.join("\n- ")}\n\nAffecter quand même ?`);
+              if (!ok) { select.value = assignedId || ""; return; }
+            }
+            retirerAgentDuJour(s, agentId); // un agent ne tient qu'une place par jour
           }
-          Object.keys(s.affectations).forEach((pid) => { if (pid !== poste.id && s.affectations[pid] === agentId) s.affectations[pid] = null; });
+          const cr = creneauxPoste(s, poste.id);
+          cr[i] = agentId;
+          enregistrerCreneaux(s, poste.id, cr);
+          debouncedSaveDimanche(sun);
+          render();
+        });
+        selectRow.appendChild(select);
+        if (assignedId) {
+          const elig = checkPosteEligibilite(assignedId, sun, poste);
+          if (!elig.eligible) {
+            const warn = document.createElement("span"); warn.className = "pd-post-warn";
+            warn.textContent = "⚠ " + elig.raisons.join(" · ");
+            selectRow.appendChild(warn);
+          }
         }
-        s.affectations[poste.id] = agentId;
-        debouncedSaveDimanche(sun);
-        render();
+        block.appendChild(selectRow);
       });
-      selectRow.appendChild(select);
-      if (assignedId) {
-        const elig = checkPosteEligibilite(assignedId, sun, poste);
-        if (!elig.eligible) {
-          const warn = document.createElement("span"); warn.className = "pd-post-warn";
-          warn.textContent = "⚠ " + elig.raisons.join(" · ");
-          selectRow.appendChild(warn);
-        }
-      }
-      block.appendChild(selectRow);
     }
     card.appendChild(block);
   });
@@ -724,19 +817,20 @@ function telechargerExcel(nomFichier, feuilles) {
 
 function exporterPlanningExcel() {
   const sundayDates = Object.keys(state.dimanches).sort();
-  const lignes = [["Dimanche", "Poste", "Compétence requise", "Agent (initiales/surnom)", "Nom complet (à compléter)"]];
+  const lignes = [["Date", "Poste", "Compétence requise", "Agent (initiales/surnom)", "Nom complet (à compléter)"]];
   sundayDates.forEach((sun) => {
     const s = state.dimanches[sun];
     const actifs = state.postes.filter((p) => !(s.postesDesactives || []).includes(p.id));
     actifs.forEach((poste) => {
-      const assignedId = (s.affectations || {})[poste.id];
-      lignes.push([
-        fmtLong(sun),
-        poste.nom,
-        poste.competenceId ? competenceNom(poste.competenceId) : "",
-        assignedId ? agentLabel(assignedId) : "",
-        ""
-      ]);
+      creneauxPoste(s, poste.id).forEach((assignedId) => {
+        lignes.push([
+          fmtLong(sun),
+          poste.nom,
+          poste.competenceId ? competenceNom(poste.competenceId) : "",
+          assignedId ? agentLabel(assignedId) : "",
+          ""
+        ]);
+      });
     });
   });
   telechargerExcel("planning-dimanches.xlsx", [{ nom: "Planning", lignes }]);
@@ -751,22 +845,23 @@ function imprimerPlanning() {
   }
 
   const sundayDates = Object.keys(state.dimanches).sort();
-  let html = `<h1>Planning des dimanches</h1>`;
+  let html = `<h1>Planning</h1>`;
   if (state.periode.debut && state.periode.fin) {
     html += `<p class="pd-print-periode">Du ${fmtLong(state.periode.debut)} au ${fmtLong(state.periode.fin)}</p>`;
   }
-  html += `<table class="pd-print-table"><thead><tr><th>Dimanche</th><th>Poste</th><th>Agent</th></tr></thead><tbody>`;
+  html += `<table class="pd-print-table"><thead><tr><th>Date</th><th>Poste</th><th>Agent</th></tr></thead><tbody>`;
 
   sundayDates.forEach((sun) => {
     const s = state.dimanches[sun];
     const actifs = state.postes.filter((p) => !(s.postesDesactives || []).includes(p.id));
     if (actifs.length === 0) return;
-    actifs.forEach((poste, idx) => {
-      const assignedId = (s.affectations || {})[poste.id];
+    const places = [];
+    actifs.forEach((poste) => creneauxPoste(s, poste.id).forEach((agentId) => places.push({ poste, agentId })));
+    places.forEach(({ poste, agentId }, idx) => {
       html += `<tr class="${idx === 0 ? "pd-print-first-row" : ""}">`;
       html += `<td>${idx === 0 ? fmtLong(sun) : ""}</td>`;
       html += `<td>${poste.nom}</td>`;
-      html += `<td>${assignedId ? agentLabel(assignedId) : "—"}</td>`;
+      html += `<td>${agentId ? agentLabel(agentId) : "—"}</td>`;
       html += `</tr>`;
     });
   });
@@ -791,10 +886,17 @@ async function autoAssign() {
     const ordre = [...actifs].sort((a, b) => eligiblesPour(a).length - eligiblesPour(b).length);
     let modifie = false;
     ordre.forEach((poste) => {
-      if (s.affectations[poste.id]) return;
-      const candidats = eligiblesPour(poste).map((id) => ({ id, count: totalAffecteCount(id), label: agentLabel(id) }));
-      candidats.sort((a, b) => a.count - b.count || a.label.localeCompare(b.label));
-      if (candidats.length > 0) { s.affectations[poste.id] = candidats[0].id; modifie = true; }
+      creneauxPoste(s, poste.id).forEach((deja, i) => {
+        if (deja) return;
+        const candidats = eligiblesPour(poste).map((id) => ({ id, count: totalAffecteCount(id), label: agentLabel(id) }));
+        candidats.sort((a, b) => a.count - b.count || a.label.localeCompare(b.label));
+        if (candidats.length > 0) {
+          const cr = creneauxPoste(s, poste.id);
+          cr[i] = candidats[0].id;
+          enregistrerCreneaux(s, poste.id, cr);
+          modifie = true;
+        }
+      });
     });
     if (modifie) await sauvegarderDimanche(sun, s);
   }
@@ -803,10 +905,10 @@ async function autoAssign() {
 // ---------- Équité ----------
 function calculerEquiteAgents() {
   const counts = state.agents.map((a) => {
-    const dates = Object.keys(state.dimanches).filter((sun) => Object.values(state.dimanches[sun].affectations || {}).includes(a.id)).sort();
+    const dates = Object.keys(state.dimanches).filter((sun) => agentEstAffecte(state.dimanches[sun], a.id)).sort();
     const details = dates.map((sun) => {
       const s = state.dimanches[sun];
-      const pid = Object.keys(s.affectations || {}).find((k) => s.affectations[k] === a.id);
+      const pid = Object.keys(s.affectations || {}).find((k) => creneauxPoste(s, k).includes(a.id));
       const p = posteObj(pid);
       return `${fmtShort(sun)} (${p ? p.nom : "?"})`;
     });
@@ -864,7 +966,7 @@ function renderEquiteTab() {
   }
 
   const covPanel = document.createElement("div"); covPanel.className = "pd-panel";
-  covPanel.innerHTML = `<h2>Couverture par poste</h2><p class="pd-sub">Nombre de dimanches où chaque poste a été pourvu.</p>`;
+  covPanel.innerHTML = `<h2>Couverture par poste</h2><p class="pd-sub">Nombre de places pourvues sur le nombre de places requises, par poste.</p>`;
   const covTable = document.createElement("table"); covTable.className = "pd-coverage";
   covTable.innerHTML = "<thead><tr><th>Poste</th><th>Pourvu</th><th>Requis</th></tr></thead>";
   const covBody = document.createElement("tbody");
@@ -872,8 +974,8 @@ function renderEquiteTab() {
     let requis = 0, rempli = 0;
     Object.values(state.dimanches).forEach((s) => {
       if ((s.postesDesactives || []).includes(p.id)) return;
-      requis++;
-      if ((s.affectations || {})[p.id]) rempli++;
+      requis += effectifPoste(s, p.id);
+      rempli += agentsDuPoste(s, p.id).length;
     });
     const tr = document.createElement("tr");
     tr.innerHTML = `<td>${p.nom}${p.competenceId ? ` <span class="pd-skill-badge">${competenceNom(p.competenceId)}</span>` : ""}</td><td>${rempli}</td><td>${requis}</td>`;
