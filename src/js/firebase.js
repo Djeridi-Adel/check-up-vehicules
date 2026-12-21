@@ -19,5 +19,5 @@ const app = initializeApp(firebaseConfig);
 // On exporte les services dont les autres fichiers auront besoin
 // Détection automatique du « long polling » : évite les coupures QUIC / WebChannel
 // rencontrées sur certains réseaux d'entreprise (ERR_QUIC_PROTOCOL_ERROR).
-export const db = initializeFirestore(app, { experimentalAutoDetectLongPolling: true });
+export const db = initializeFirestore(app, { experimentalForceLongPolling: true });
 export const auth = getAuth(app);
