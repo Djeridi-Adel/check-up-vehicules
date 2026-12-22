@@ -3,14 +3,12 @@
 import { db } from './firebase.js';
 import { listerSitesActifs } from './sites-sanitaires.js';
 import { uploadImage } from './utils/cloudinary.js';
+import { debutCycle, chargerPassages, enregistrerPassage, formaterDernier, passagesDe } from './sanitaire/passages.js';
+import { ecrireBrouillon, effacerBrouillon, lireBrouillon, BROUILLON_VALIDITE_MS } from './sanitaire/brouillon.js';
 import {
   collection,
   addDoc,
-  serverTimestamp,
-  getDocs,
-  getDoc,
-  setDoc,
-  doc
+  serverTimestamp
 } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore.js";
 
 // ============================================
@@ -76,54 +74,12 @@ let dysfonctionnementPhotoEnCours = null;
 // CELLULES « FAITES » (cycles 4h00 / 12h00)
 // Collection "passages" : un document par cellule { dates: [Timestamp, …] }
 // ============================================
-let passagesParSite = {}; // { siteId: [Date, …] }
-const NB_PASSAGES_GARDES = 8;
-
-function debutCycle(maintenant = new Date()) {
-  const d = new Date(maintenant);
-  const h = d.getHours();
-  if (h >= 12) d.setHours(12, 0, 0, 0);
-  else if (h >= 4) d.setHours(4, 0, 0, 0);
-  else { d.setDate(d.getDate() - 1); d.setHours(12, 0, 0, 0); }
-  return d;
-}
-
-async function chargerPassages() {
-  try {
-    const snap = await getDocs(collection(db, 'passages'));
-    passagesParSite = {};
-    snap.forEach((d) => {
-      passagesParSite[d.id] = (d.data().dates || []).map((t) => (t.toDate ? t.toDate() : new Date(t)));
-    });
-  } catch (e) {
-    console.warn('Passages non chargés', e);
-    passagesParSite = {};
-  }
-}
-
-async function enregistrerPassage(siteId) {
-  try {
-    const ref = doc(db, 'passages', siteId);
-    const existant = await getDoc(ref);
-    const dates = existant.exists() ? (existant.data().dates || []) : [];
-    dates.push(new Date());
-    await setDoc(ref, { dates: dates.slice(-NB_PASSAGES_GARDES) });
-    passagesParSite[siteId] = dates.slice(-NB_PASSAGES_GARDES).map((t) => (t.toDate ? t.toDate() : t));
-  } catch (e) { console.warn('Passage non enregistré', e); }
-}
-
-function formaterDernier(date) {
-  const jour = date.toLocaleDateString('fr-FR', { weekday: 'short', day: '2-digit', month: '2-digit' });
-  const heure = date.toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' });
-  return `${jour} à ${heure}`;
-}
-
 function rendreSites() {
   if (!sitesCache.length) return;
   const debut = debutCycle();
   listeSites.innerHTML = '';
   sitesCache.forEach((site) => {
-    const dates = (passagesParSite[site.id] || []).slice().sort((a, b) => a - b);
+    const dates = passagesDe(site.id).slice().sort((a, b) => a - b);
     const dernier = dates[dates.length - 1] || null;
     const nbCycle = dates.filter((d) => d >= debut).length;
 
@@ -162,57 +118,23 @@ setInterval(() => { if (stepSite.classList.contains('active')) rendreSites(); },
 // Si l'agent part prendre sa photo / nettoyer et que le navigateur recharge
 // la page à son retour, il reprend exactement où il en était.
 // ============================================
-const BROUILLON_DB  = 'controle-brouillon';
-const BROUILLON_KEY = 'courant';
-const BROUILLON_VALIDITE_MS = 12 * 60 * 60 * 1000; // 12 h
 let sitesCache = [];
 
 // Photo : le téléphone propose appareil photo OU galerie
 [inputPhotoAvant, inputPhotoApres, inputDysfonctionnementPhoto].forEach((i) => i.removeAttribute('capture'));
 
-function ouvrirBrouillonDB() {
-  return new Promise((resolve, reject) => {
-    const r = indexedDB.open(BROUILLON_DB, 1);
-    r.onupgradeneeded = () => r.result.createObjectStore('b');
-    r.onsuccess = () => resolve(r.result);
-    r.onerror = () => reject(r.error);
-  });
-}
-
 async function sauverBrouillon() {
-  try {
-    const etape = document.querySelector('.step.active')?.id;
-    if (!siteSelectionne || !etape || etape === 'step-site' || etape === 'step-confirmation') return;
-    const base = await ouvrirBrouillonDB();
-    base.transaction('b', 'readwrite').objectStore('b').put({
-      siteId: siteSelectionne.id,
-      etape,
-      checklistIndex,
-      photoAvantFile,
-      photoApresFile,
-      resultats,
-      dysfonctionnements: dysfonctionnements.map(({ description, photoFile }) => ({ description, photoFile })),
-      ts: Date.now()
-    }, BROUILLON_KEY);
-  } catch (e) { console.warn('Brouillon non sauvegardé', e); }
-}
-
-async function effacerBrouillon() {
-  try {
-    const base = await ouvrirBrouillonDB();
-    base.transaction('b', 'readwrite').objectStore('b').delete(BROUILLON_KEY);
-  } catch (e) { /* sans importance */ }
-}
-
-async function lireBrouillon() {
-  try {
-    const base = await ouvrirBrouillonDB();
-    return await new Promise((resolve) => {
-      const r = base.transaction('b').objectStore('b').get(BROUILLON_KEY);
-      r.onsuccess = () => resolve(r.result || null);
-      r.onerror = () => resolve(null);
-    });
-  } catch (e) { return null; }
+  const etape = document.querySelector('.step.active')?.id;
+  if (!siteSelectionne || !etape || etape === 'step-site' || etape === 'step-confirmation') return;
+  await ecrireBrouillon({
+    siteId: siteSelectionne.id,
+    etape,
+    checklistIndex,
+    photoAvantFile,
+    photoApresFile,
+    resultats,
+    dysfonctionnements: dysfonctionnements.map(({ description, photoFile }) => ({ description, photoFile }))
+  });
 }
 
 function montrerPreview(img, file) {
