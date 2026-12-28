@@ -5,7 +5,9 @@ import { sauvegarderDimanche } from "../../planning-dimanches.js";
 import { state, creneauxPoste, enregistrerCreneaux, affectesCeDimanche, checkPosteEligibilite, totalAffecteCount, agentLabel } from "./etat.js";
 
 export async function autoAssign() {
-  const sundayDates = Object.keys(state.dimanches).sort();
+  // Les dimanches d'abord (prioritaires), puis les jours ponctuels : ceux-ci évitent les agents déjà sur un dimanche voisin.
+  const estDimanche = (iso) => new Date(iso + "T12:00:00").getDay() === 0;
+  const sundayDates = Object.keys(state.dimanches).sort((a, b) => (estDimanche(b) - estDimanche(a)) || a.localeCompare(b));
   for (const sun of sundayDates) {
     const s = state.dimanches[sun];
     s.volontaires = s.volontaires || []; s.affectations = s.affectations || {}; s.postesDesactives = s.postesDesactives || [];
