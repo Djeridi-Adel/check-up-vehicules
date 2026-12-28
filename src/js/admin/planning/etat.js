@@ -69,12 +69,23 @@ export function checkBaseEligibilite(agentId, dateISO) {
   const agent = agentObj(agentId);
   if (!agent) return raisons;
   if (estEnConges(agent, dateISO)) raisons.push("en congés cette semaine");
-  if (parseISO(dateISO).getDay() === 0) { // règle des samedis travaillés : uniquement pour un dimanche
+  // Règle des 7 jours consécutifs : un agent qui travaille du lundi au vendredi ne peut pas
+  // enchaîner un samedi ET un dimanche collés (samedi 20 + dimanche 21, ou dimanche 14 → samedi 20).
+  const jour = parseISO(dateISO).getDay();
+  const travailles = agent.samedisTravailles || [];
+  const affecteLe = (iso) => !!state.dimanches[iso] && agentEstAffecte(state.dimanches[iso], agentId);
+  if (jour === 0) { // dimanche : samedi veille et samedi 6 jours après
     const satAvant = addDays(dateISO, -1);
     const satApres = addDays(dateISO, 6);
-    const travailles = agent.samedisTravailles || [];
     if (travailles.includes(satAvant)) raisons.push(`travaille le samedi précédent (${fmtShort(satAvant)})`);
+    else if (affecteLe(satAvant)) raisons.push(`déjà affecté le samedi précédent (${fmtShort(satAvant)})`);
     if (travailles.includes(satApres)) raisons.push(`travaille le samedi suivant (${fmtShort(satApres)})`);
+    else if (affecteLe(satApres)) raisons.push(`déjà affecté le samedi suivant (${fmtShort(satApres)})`);
+  } else if (jour === 6) { // samedi ponctuel : dimanche du lendemain et dimanche 6 jours avant
+    const dimApres = addDays(dateISO, 1);
+    const dimAvant = addDays(dateISO, -6);
+    if (affecteLe(dimApres)) raisons.push(`déjà affecté le dimanche suivant (${fmtShort(dimApres)}) : 7 jours consécutifs`);
+    if (affecteLe(dimAvant)) raisons.push(`déjà affecté le dimanche précédent (${fmtShort(dimAvant)}) : 7 jours consécutifs`);
   }
   return raisons;
 }
