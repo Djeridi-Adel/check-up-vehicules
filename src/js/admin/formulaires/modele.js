@@ -37,3 +37,6 @@ export const cellule = (blocs, opts = {}) => ({ blocs, ...opts });
 
 // Découpe un texte multi-lignes en paragraphes (lignes vides ignorées)
 export const paragraphes = (texte) => String(texte || "").split(/\r?\n/).map((s) => s.trim()).filter(Boolean);
+
+// Blocs rangés en colonnes côte à côte : colonnes = [[bloc, bloc…], [bloc…]] (sous-titres et cases à cocher)
+export const colonnes = (...cols) => ({ type: "colonnes", cols });

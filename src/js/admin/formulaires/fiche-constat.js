@@ -1,7 +1,7 @@
 // src/js/admin/formulaires/fiche-constat.js
 // Fiche de constat d'incident / manquement.
 
-import { banniere, infos, titre, sousTitre, ligne, puce, caseLigne, casesInline, boite, tableau, cellule, cadre, g, i,
+import { banniere, infos, titre, sousTitre, ligne, puce, caseLigne, casesInline, boite, tableau, cellule, cadre, colonnes, g, i,
   fmtDate, fmtHeure, valeur, aujourdhui } from "./modele.js";
 import { el, section, champ, zone, cases, choix, caseSimple } from "./ui.js";
 
@@ -99,39 +99,37 @@ export const ficheConstat = {
       puce(g("Témoin(s) présent(s) (nom et qualité) : "), valeur(v.temoins, 50)),
       titre("3. Nature du manquement constaté (cocher la ou les cases correspondantes)")
     ];
-    GROUPES.forEach((gr) => {
-      blocs.push(sousTitre(gr.titre));
-      gr.items.forEach((it) => {
-        let runs = [it.label];
-        if (it.id === "h1") runs = [`${it.label} (heure d'arrivée : ${v.heureArrivee ? fmtHeure(v.heureArrivee) : "____ h ____"})`];
-        if (it.id === "c4") runs = [`Autre manquement : ${valeur(v.autreManquement, 60)}`];
-        blocs.push(caseLigne(sel.has(it.id), ...runs));
-      });
-    });
+    // chaque groupe devient une colonne de blocs ; 2 colonnes pour que tout tienne sur la page
+    const groupeBlocs = GROUPES.map((gr) => [sousTitre(gr.titre), ...gr.items.map((it) => {
+      let runs = [it.label];
+      if (it.id === "h1") runs = [`${it.label} (heure d'arrivée : ${v.heureArrivee ? fmtHeure(v.heureArrivee) : "____ h ____"})`];
+      if (it.id === "c4") runs = [`Autre manquement : ${valeur(v.autreManquement, 60)}`];
+      return caseLigne(sel.has(it.id), ...runs);
+    })]);
+    blocs.push(colonnes([...groupeBlocs[0], ...groupeBlocs[2]], [...groupeBlocs[1], ...groupeBlocs[3]]));
     blocs.push(
       titre("4. Description factuelle et brève des faits"),
       ligne(i("(Préciser uniquement les faits constatés, les paroles exactes prononcées le cas échéant, sans jugement personnel)")),
-      boite(v.description, 7),
+      boite(v.description, 5),
       titre("5. Réaction / Observations de l'agent lors du constat (facultatif)"),
       casesInline({ cochee: v.reaction === "reconnait", runs: ["L'agent reconnaît les faits"] }, { cochee: v.reaction === "conteste", runs: ["L'agent conteste les faits"] }),
       ligne("Explication donnée par l'agent sur place :"),
-      boite(v.explication, 3),
+      boite(v.explication, 2),
       titre("6. Signatures et transmission"),
       tableau({
         colonnes: [50, 50],
         entete: [{ t: "Rédigé par (Chef d'équipe)" }, { t: "Visa de l'agent concerné (attestant uniquement de la prise de connaissance)" }],
         lignes: [[
-          cellule([ligne(g("Nom et prénom : "), valeur(v.redacteur, 30)), ligne(g("Date : "), v.dateRedaction ? fmtDate(v.dateRedaction) : "____ / ____ / 20____"), ligne(g("Signature :")), ligne(" "), ligne(" ")]),
-          cellule([caseLigne(v.refusSigner, "L'agent a refusé de signer le présent constat"), ligne(g("Date : "), v.dateVisa ? fmtDate(v.dateVisa) : "____ / ____ / 20____"), ligne(g("Signature :")), ligne(" "), ligne(" ")])
+          cellule([ligne(g("Nom et prénom : "), valeur(v.redacteur, 30)), ligne(g("Date : "), v.dateRedaction ? fmtDate(v.dateRedaction) : "____ / ____ / 20____"), ligne(g("Signature :")), ligne(" ")]),
+          cellule([caseLigne(v.refusSigner, "L'agent a refusé de signer le présent constat"), ligne(g("Date : "), v.dateVisa ? fmtDate(v.dateVisa) : "____ / ____ / 20____"), ligne(g("Signature :")), ligne(" ")])
         ]]
       }),
       cadre("CADRE RÉSERVÉ À LA DIRECTION / AU RESPONSABLE D'EXPLOITATION", [
-        puce("Date de réception de la fiche : ____ / ____ / 20____"),
+        puce("Date de réception : ____ / ____ / 20____" + "\u00A0".repeat(8) + "Visa du Responsable : ________________"),
         puce("Suite donnée :"),
         caseLigne(false, "Classement au dossier de suivi de l'agent"),
         caseLigne(false, "Entretien de recadrage programmé le : ____ / ____ / 20____"),
-        caseLigne(false, "Transmission à la DRH pour étude d'une suite disciplinaire"),
-        puce("Visa du Responsable d'exploitation :"), ligne(" "), ligne(" ")
+        caseLigne(false, "Transmission à la DRH pour étude d'une suite disciplinaire")
       ])
     );
     return { enTete: "Fiche de constat d'incident / manquement — Service Propreté Urbaine", blocs };

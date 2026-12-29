@@ -84,29 +84,31 @@
 .doc-apercu { background: #fff; max-width: 210mm; margin: 0 auto; padding: 16mm 15mm; box-shadow: 0 4px 24px rgba(0,0,0,.35); }
 
 /* ---------- Le document lui-même (aperçu + impression) ---------- */
-.doc { font-family: "Arial Narrow", Arial, "Liberation Sans Narrow", sans-serif; font-size: 10pt; line-height: 1.35; color: #222; }
-.doc-logo { display: block; height: 18mm; width: auto; margin-bottom: 4mm; }
-.doc-banniere { background: #5B2D8E; color: #fff; text-align: center; font-weight: 700; font-size: 14pt; padding: 3.5mm 2mm; margin-bottom: 4mm; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+.doc { font-family: "Arial Narrow", Arial, "Liberation Sans Narrow", sans-serif; font-size: 10pt; line-height: 1.25; color: #222; }
+.doc-logo { height: 13mm; width: auto; position: absolute; left: 2.5mm; top: 50%; transform: translateY(-50%); }
+.doc-banniere { background: #5B2D8E; color: #fff; text-align: center; font-weight: 700; font-size: 14pt; position: relative; display: flex; align-items: center; justify-content: center; min-height: 16mm; padding: 2mm 20mm; margin-bottom: 3mm; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
 .doc-infos { width: 100%; border-collapse: collapse; margin-bottom: 3mm; }
-.doc-infos th, .doc-infos td { border: 1px solid #B9A5D6; padding: 1.6mm 2.5mm; text-align: left; vertical-align: top; }
+.doc-infos th, .doc-infos td { border: 1px solid #B9A5D6; padding: 1mm 2.5mm; text-align: left; vertical-align: top; }
 .doc-infos th { width: 30%; background: #F3EEF9; color: #5B2D8E; font-size: 9pt; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
-.doc-titre { font-size: 12pt; color: #5B2D8E; border-bottom: 1.5px solid #5B2D8E; margin: 6mm 0 2.5mm; padding-bottom: 1mm; break-after: avoid; }
-.doc-sous-titre { font-size: 10pt; color: #7A4FB0; margin: 3.5mm 0 1.5mm; break-after: avoid; }
-.doc-ligne { margin: 0 0 1.8mm; }
-.doc-puce { margin: 0 0 1.8mm; padding-left: 6mm; text-indent: -4.5mm; }
+.doc-titre { font-size: 12pt; color: #5B2D8E; border-bottom: 1.5px solid #5B2D8E; margin: 4mm 0 2mm; padding-bottom: .8mm; break-after: avoid; }
+.doc-sous-titre { font-size: 10pt; color: #7A4FB0; margin: 2.5mm 0 1mm; break-after: avoid; }
+.doc-ligne { margin: 0 0 1.2mm; }
+.doc-puce { margin: 0 0 1.2mm; padding-left: 6mm; text-indent: -4.5mm; margin-bottom: 1.2mm; }
 .doc-puce::before { content: "•"; display: inline-block; width: 4.5mm; text-indent: 0; }
-.doc-case-ligne { padding-left: 6.5mm; text-indent: -6.5mm; margin-bottom: 1.5mm; }
+.doc-case-ligne { padding-left: 6.5mm; text-indent: -6.5mm; margin-bottom: .8mm; line-height: 1.2; }
+.doc-colonnes { display: grid; grid-template-columns: 1fr 1fr; column-gap: 6mm; }
+.doc-colonnes .doc-sous-titre:first-child { margin-top: 1mm; }
 .doc-case { display: inline-block; width: 6.5mm; text-indent: 0; font-family: "Segoe UI Symbol", "DejaVu Sans", sans-serif; font-size: 11pt; line-height: 1; }
 .doc-cases-inline span { margin-right: 10mm; }
 .doc-cases-inline .doc-case { width: auto; margin-right: 1.5mm; }
 .doc-boite { border: 1px solid #B9A5D6; padding: 2mm 3mm; margin-bottom: 3mm; white-space: normal; }
-.doc-espace { height: 4mm; }
+.doc-espace { height: 2.5mm; }
 .doc-tableau { width: 100%; border-collapse: collapse; margin-bottom: 3mm; table-layout: fixed; }
-.doc-tableau th, .doc-tableau td { border: 1px solid #B9A5D6; padding: 1.6mm 2.5mm; vertical-align: top; }
+.doc-tableau th, .doc-tableau td { border: 1px solid #B9A5D6; padding: 1mm 2.5mm; vertical-align: top; }
 .doc-tableau th { background: #F3EEF9; color: #5B2D8E; font-size: 9pt; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
 .doc-tableau td .doc-ligne, .doc-tableau td .doc-puce, .doc-tableau td .doc-case-ligne { margin-bottom: 1mm; }
 .doc-tableau tr { break-inside: avoid; }
-.doc-cadre { border: 1px solid #B9A5D6; margin-top: 4mm; break-inside: avoid; }
+.doc-cadre { border: 1px solid #B9A5D6; margin-top: 3mm; break-inside: avoid; }
 .doc-cadre-titre { background: #F3EEF9; color: #5B2D8E; font-weight: 700; font-size: 9pt; padding: 1.6mm 2.5mm; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
 .doc-cadre > p { margin: 1.5mm 2.5mm; }
 

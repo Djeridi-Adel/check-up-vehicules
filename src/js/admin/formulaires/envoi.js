@@ -34,12 +34,37 @@ export async function htmlDocument(doc) {
   return rendreHTML(doc, { logoUrl: await logoUrlSiPresent() });
 }
 
+// Si le document dépasse une page A4, il est légèrement réduit (jusqu'à 70 %) pour tenir sur une seule page.
+// La mesure se fait hors écran, à la largeur utile de la feuille (210 − 2 × 15 mm).
+const MM = 96 / 25.4;
+function ajusterUnePage(zone) {
+  const doc = zone.querySelector(".doc");
+  if (!doc) return;
+  const mesure = document.createElement("div");
+  mesure.style.cssText = `position:fixed;left:-10000px;top:0;width:${180 * MM}px;visibility:hidden`;
+  mesure.innerHTML = doc.outerHTML;
+  document.body.appendChild(mesure);
+  const cible = mesure.firstElementChild;
+  const dispo = (297 - 18 - 16) * MM - 6; // hauteur utile (marges @page) avec une petite réserve
+  const hauteurA = (z) => { cible.style.zoom = String(z); return cible.getBoundingClientRect().height; };
+  let zoom = 1;
+  if (hauteurA(1) > dispo) {
+    // le texte se re-découpe à chaque échelle : recherche du plus grand zoom qui tient (dichotomie)
+    let bas = 0.7, haut = 1;
+    for (let i = 0; i < 8; i++) { const m = (bas + haut) / 2; if (hauteurA(m) <= dispo) bas = m; else haut = m; }
+    zoom = bas;
+  }
+  mesure.remove();
+  if (zoom < 1) doc.style.zoom = String(zoom);
+}
+
 // Impression / PDF : la boîte d'impression du navigateur propose « Enregistrer au format PDF »
 export async function imprimer(doc) {
   let zone = document.getElementById("doc-print-area");
   if (!zone) { zone = document.createElement("div"); zone.id = "doc-print-area"; document.body.appendChild(zone); }
   const pd = document.getElementById("pd-print-area"); if (pd) pd.innerHTML = "";
   zone.innerHTML = styleImpression(doc) + await htmlDocument(doc);
+  ajusterUnePage(zone);
   document.body.classList.add("impression-doc");
   const nettoyer = () => { document.body.classList.remove("impression-doc"); zone.innerHTML = ""; window.removeEventListener("afterprint", nettoyer); };
   window.addEventListener("afterprint", nettoyer);
