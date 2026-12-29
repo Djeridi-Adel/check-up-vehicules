@@ -14,6 +14,7 @@ const DOCUMENTS = [ficheConstat, compteRendu, grilleEvaluation];
 export function initFormulaires(racine) {
   const afficherListe = () => {
     racine.replaceChildren(
+      el("button", { type: "button", class: "fm-btn adm-retour", "data-retour": "", text: "← Administratif" }),
       el("div", { class: "fm-intro", text: "Remplissez le formulaire, puis imprimez-le (PDF), téléchargez-le en Word ou envoyez-le par mail. Rien n'est enregistré : les informations saisies disparaissent dès que vous quittez ou rechargez cette page." }),
       el("div", { class: "fm-cartes" }, DOCUMENTS.map((d) => {
         const b = el("button", { type: "button", class: "fm-carte" },

@@ -124,3 +124,9 @@
   /* à l'impression, l'en-tête et le pied de page sont portés par les marges de la page (voir @page) */
   body.impression-doc .doc-entete-page, body.impression-doc .doc-pied-page { display: none; }
 }
+
+/* ===== Accueil de la page Administratif (cartes comme l'accueil des agents) ===== */
+.adm-btn-planning { background: linear-gradient(135deg, #5B2D8E, #7A4FB0); color: #fff; }
+.adm-btn-formulaires { background: linear-gradient(135deg, #7A3FA8, #A25BC4); color: #fff; }
+#vue-accueil .accueil-btn { font-family: inherit; }
+.adm-retour { margin-bottom: 14px; }
