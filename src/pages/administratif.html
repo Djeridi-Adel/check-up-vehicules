@@ -1,0 +1,84 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="theme-color" content="#5B2D8E">
+  <title>Administratif — Admin</title>
+  <link rel="stylesheet" href="../css/main.css">
+  <link rel="stylesheet" href="../css/admin.css">
+  <link rel="stylesheet" href="../css/admin/admin-planning-dimanches.css">
+  <link rel="stylesheet" href="../css/admin/admin-formulaires.css">
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/docx@8.5.0/build/index.umd.js"></script>
+</head>
+<body>
+
+  <header class="admin-header">
+    <h1>🗂️ Administratif</h1>
+    <div class="header-actions">
+      <a href="admin.html" class="btn-secondary">← Retour au tableau de bord</a>
+    </div>
+  </header>
+
+  <main class="dashboard">
+
+    <p id="adm-loading" class="loading">Vérification de l'accès...</p>
+
+    <div id="adm-app" class="hidden">
+
+      <nav class="adm-tabs" id="adm-tabs">
+        <button type="button" class="adm-tab-btn active" data-vue="planning">📅 Planning des dimanches</button>
+        <button type="button" class="adm-tab-btn" data-vue="formulaires">📝 Formulaires</button>
+      </nav>
+
+      <!-- ===== Planning des dimanches ===== -->
+      <section id="vue-planning">
+        <p id="pd-loading" class="loading">Chargement du planning...</p>
+
+        <div id="pd-app" class="hidden">
+          <div class="pd-rules-box">
+            Règles appliquées automatiquement
+            <ul>
+              <li>Un agent ne peut pas travailler le dimanche s'il travaille le <strong>samedi précédent</strong> ou le <strong>samedi de la semaine suivante</strong>.</li>
+              <li>Un agent <strong>en vacances</strong> la semaine du dimanche n'est pas éligible.</li>
+              <li>Chaque poste exigeant une <strong>compétence</strong> ne peut être tenu que par un agent qui la possède.</li>
+              <li>Un agent avec une <strong>restriction</strong> sur un poste ne peut pas y être affecté.</li>
+              <li>Seuls les <strong>volontaires</strong> peuvent être affectés, un seul poste par agent et par dimanche.</li>
+              <li>La répartition automatique privilégie les agents ayant fait <strong>le moins de dimanches</strong>.</li>
+            </ul>
+            <div class="pd-save-indicator">
+              <span id="pd-save-dot" class="pd-save-dot"></span>
+              <span id="pd-save-label">à jour</span>
+            </div>
+          </div>
+
+          <nav class="pd-tabs" id="pd-tabs"></nav>
+          <div id="pd-tab-content"></div>
+        </div>
+      </section>
+
+      <!-- ===== Formulaires administratifs ===== -->
+      <section id="vue-formulaires" class="hidden"></section>
+
+    </div>
+
+  </main>
+
+  <script type="module" src="../js/firebase.js"></script>
+  <script type="module">
+    import { auth } from "../js/firebase.js";
+    import { onAuthStateChanged } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-auth.js";
+    import { initAdministratif } from "../js/admin/administratif.js";
+
+    onAuthStateChanged(auth, (user) => {
+      if (!user) {
+        window.location.href = "admin.html";
+        return;
+      }
+      initAdministratif();
+    });
+  </script>
+
+</body>
+</html>
