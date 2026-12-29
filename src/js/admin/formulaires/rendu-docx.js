@@ -120,7 +120,7 @@ function blocsDocx(b, logo) {
     }
     case "titre":
       return [new Paragraph({
-        keepNext: true, spacing: { before: 120, after: 60 },
+        keepNext: true, spacing: { before: 80, after: 50 },
         border: { bottom: { style: BorderStyle.SINGLE, size: 6, color: VIOLET, space: 2 } },
         children: [new TextRun({ text: b.texte, bold: true, color: VIOLET, size: 24, font: POLICE })]
       })];

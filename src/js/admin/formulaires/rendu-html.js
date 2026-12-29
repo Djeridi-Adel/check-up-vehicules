@@ -42,7 +42,7 @@ function htmlBloc(b, logo = "") {
       const lignes = String(b.texte).split(/\r?\n/);
       const vide = !String(b.texte).trim();
       const contenu = vide ? "" : lignes.map((l) => esc(l) || "&nbsp;").join("<br>");
-      return `<div class="doc-boite" style="min-height:${b.minLignes * 6.5}mm">${contenu}</div>`;
+      return `<div class="doc-boite" style="min-height:${b.minLignes * 5}mm">${contenu}</div>`;
     }
     case "colonnes":
       return `<div class="doc-colonnes">${b.cols.map((c) => `<div>${c.map(htmlBloc).join("")}</div>`).join("")}</div>`;

@@ -103,14 +103,14 @@ export const ficheConstat = {
     const groupeBlocs = GROUPES.map((gr) => [sousTitre(gr.titre), ...gr.items.map((it) => {
       let runs = [it.label];
       if (it.id === "h1") runs = [`${it.label} (heure d'arrivée : ${v.heureArrivee ? fmtHeure(v.heureArrivee) : "____ h ____"})`];
-      if (it.id === "c4") runs = [`Autre manquement : ${valeur(v.autreManquement, 60)}`];
+      if (it.id === "c4") runs = [`Autre manquement : ${valeur(v.autreManquement, 30)}`];
       return caseLigne(sel.has(it.id), ...runs);
     })]);
-    blocs.push(colonnes([...groupeBlocs[0], ...groupeBlocs[2]], [...groupeBlocs[1], ...groupeBlocs[3]]));
+    blocs.push(colonnes([...groupeBlocs[0], ...groupeBlocs[1]], [...groupeBlocs[2], ...groupeBlocs[3]]));
     blocs.push(
       titre("4. Description factuelle et brève des faits"),
       ligne(i("(Préciser uniquement les faits constatés, les paroles exactes prononcées le cas échéant, sans jugement personnel)")),
-      boite(v.description, 5),
+      boite(v.description, 4),
       titre("5. Réaction / Observations de l'agent lors du constat (facultatif)"),
       casesInline({ cochee: v.reaction === "reconnait", runs: ["L'agent reconnaît les faits"] }, { cochee: v.reaction === "conteste", runs: ["L'agent conteste les faits"] }),
       ligne("Explication donnée par l'agent sur place :"),
@@ -126,7 +126,7 @@ export const ficheConstat = {
       }),
       cadre("CADRE RÉSERVÉ À LA DIRECTION / AU RESPONSABLE D'EXPLOITATION", [
         puce("Date de réception : ____ / ____ / 20____" + "\u00A0".repeat(8) + "Visa du Responsable : ________________"),
-        puce("Suite donnée :"),
+        ligne(g("Suite donnée :")),
         caseLigne(false, "Classement au dossier de suivi de l'agent"),
         caseLigne(false, "Entretien de recadrage programmé le : ____ / ____ / 20____"),
         caseLigne(false, "Transmission à la DRH pour étude d'une suite disciplinaire")
