@@ -21,10 +21,10 @@ export function initAdministratif() {
 
   const afficher = (nom) => {
     Object.entries(vues).forEach(([cle, v]) => v.section.classList.toggle("hidden", cle !== nom));
-    document.querySelectorAll(".adm-tab-btn").forEach((b) => b.classList.toggle("active", b.dataset.vue === nom));
+    document.querySelectorAll(".onglet").forEach((b) => b.classList.toggle("active", b.dataset.vue === nom));
     if (!vues[nom].charge) { vues[nom].charge = true; vues[nom].init(); }
   };
 
-  document.querySelectorAll(".adm-tab-btn").forEach((b) => b.addEventListener("click", () => afficher(b.dataset.vue)));
+  document.querySelectorAll(".onglet").forEach((b) => b.addEventListener("click", () => afficher(b.dataset.vue)));
   afficher("planning");
 }

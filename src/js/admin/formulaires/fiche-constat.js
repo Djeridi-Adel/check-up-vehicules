@@ -33,6 +33,7 @@ export const ficheConstat = {
   icone: "⚠️",
   titre: "Fiche de constat d'incident / manquement",
   description: "À transmettre sous 24 h au Responsable d'exploitation.",
+  public: "Chefs d'équipe",
   fichier: "Fiche_Constat_Incident",
   sujetMail: "Fiche de constat d'incident / manquement",
 

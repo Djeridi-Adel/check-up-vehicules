@@ -10,6 +10,7 @@ export const compteRendu = {
   icone: "🗣️",
   titre: "Compte rendu d'entretien de recadrage",
   description: "Versé au dossier administratif de l'agent, signé en deux exemplaires.",
+  public: "Responsable d'exploitation uniquement",
   fichier: "Compte_Rendu_Recadrage",
   sujetMail: "Compte rendu d'entretien de recadrage",
 

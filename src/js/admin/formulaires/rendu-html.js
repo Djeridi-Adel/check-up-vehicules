@@ -60,16 +60,23 @@ function htmlBloc(b) {
   }
 }
 
-// doc = { enTete, blocs } ; options.logoUrl (facultatif) : image du logo de la Ville
+// doc = { enTete, blocs } ; options.logoUrl (facultatif) : image du logo de la Ville.
+// Les bandeaux d'en-tête et de pied de page sont visibles dans l'aperçu à l'écran ; à l'impression, ce sont
+// les marges de la page qui les portent (voir styleImpression).
 export function rendreHTML(doc, { logoUrl = null } = {}) {
   const logo = logoUrl ? `<img class="doc-logo" src="${esc(logoUrl)}" alt="Ville de Valence" onerror="this.remove()">` : "";
-  return `<div class="doc">${logo}${doc.blocs.map(htmlBloc).join("")}</div>`;
+  return `<div class="doc">
+    <div class="doc-entete-page">${esc(doc.enTete || "")}</div>
+    ${logo}${doc.blocs.map(htmlBloc).join("")}
+    <div class="doc-pied-page">Document interne – Ville de Valence</div>
+  </div>`;
 }
 
-// Style d'impression propre au document (en-tête et pied de page A4, sans toucher aux autres impressions)
+// Style d'impression propre au document (sans toucher aux autres impressions) : en-tête et pied de page
+// A4 placés dans les marges de la feuille et répétés sur chaque page, avec « Page x / y » (Chrome, Edge).
 export function styleImpression(doc) {
-  const enTete = String(doc.enTete || "").replace(/["\\]/g, "");
-  return `<style>@page { size: A4; margin: 20mm 15mm 18mm 15mm;
+  const enTete = String((doc && doc.enTete) || "").replace(/["\\]/g, "");
+  return `<style>@page { size: A4; margin: 22mm 15mm 20mm 15mm;
     @top-left { content: "${enTete}"; font: 8pt "Arial Narrow", Arial, sans-serif; color: #5B2D8E; }
     @bottom-center { content: "Document interne – Ville de Valence   |   Page " counter(page) " / " counter(pages); font: 8pt "Arial Narrow", Arial, sans-serif; color: #5B2D8E; } }</style>`;
 }

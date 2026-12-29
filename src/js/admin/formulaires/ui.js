@@ -14,7 +14,7 @@ export function el(tag, attrs = {}, ...enfants) {
   return n;
 }
 
-export const section = (titre, ...contenus) => el("fieldset", { class: "fm-section" }, el("legend", { text: titre }), ...contenus);
+export const section = (titre, ...contenus) => el("section", { class: "fm-section" }, el("h3", { class: "fm-section-titre", text: titre }), ...contenus);
 
 // Champ texte / date / heure / nombre
 export function champ(v, cle, label, { type = "text", placeholder = "", aide = "" } = {}) {

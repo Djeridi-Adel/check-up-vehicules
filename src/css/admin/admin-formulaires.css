@@ -3,31 +3,33 @@
    Charte : violet Ville de Valence (#5B2D8E), police Arial Narrow
    ============================================ */
 
-/* ---------- Onglets de la page Administratif ---------- */
-.adm-tabs { display: flex; gap: 8px; margin-bottom: 16px; flex-wrap: wrap; }
-.adm-tab-btn {
-  padding: 10px 18px; border: 2px solid #5B2D8E; border-radius: 10px; background: #fff; color: #5B2D8E;
-  font-weight: 700; cursor: pointer; font-size: 0.95rem;
-}
-.adm-tab-btn.active { background: #5B2D8E; color: #fff; }
-
 /* ---------- Liste des formulaires ---------- */
 .fm-intro { background: #F3EEF9; border-left: 4px solid #5B2D8E; border-radius: 8px; padding: 12px 14px; margin-bottom: 16px; font-size: 0.9rem; color: #3D1A6E; }
 .fm-cartes { display: grid; gap: 12px; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); }
 .fm-carte {
-  display: flex; flex-direction: column; gap: 6px; text-align: left; padding: 16px; background: #fff;
-  border: 2px solid #E2D8F0; border-radius: 12px; cursor: pointer; font: inherit;
+  position: relative; display: flex; flex-direction: column; gap: 6px; text-align: left; padding: 18px 16px 16px; background: #fff;
+  border: 2px solid #E2D8F0; border-radius: 14px; cursor: pointer; font: inherit; overflow: hidden;
+  transition: transform .2s ease, box-shadow .2s ease, border-color .2s ease, background .2s ease;
 }
-.fm-carte:hover { border-color: #5B2D8E; }
-.fm-carte-icone { font-size: 1.6rem; }
+.fm-carte::before { content: ""; position: absolute; left: 0; top: 0; bottom: 0; width: 5px; background: linear-gradient(#5B2D8E, #9B6FD0); transform: scaleY(0); transform-origin: top; transition: transform .25s ease; }
+.fm-carte:hover, .fm-carte:focus-visible {
+  transform: translateY(-4px); border-color: #5B2D8E; background: linear-gradient(160deg, #fff 55%, #F3EEF9);
+  box-shadow: 0 10px 24px rgba(91, 45, 142, .22); outline: none;
+}
+.fm-carte:hover::before, .fm-carte:focus-visible::before { transform: scaleY(1); }
+.fm-carte:active { transform: translateY(-1px); box-shadow: 0 4px 10px rgba(91, 45, 142, .2); }
+.fm-carte-icone { font-size: 1.8rem; display: inline-block; transition: transform .25s ease; }
+.fm-carte:hover .fm-carte-icone { transform: scale(1.18); }
 .fm-carte-titre { font-weight: 700; color: #3D1A6E; }
 .fm-carte-desc { font-size: 0.85rem; color: #666; }
+.fm-badge { align-self: flex-start; margin-top: 4px; padding: 3px 10px; border-radius: 20px; background: #E6F4EA; color: #1e7e34; font-size: 0.75rem; font-weight: 700; }
+.fm-badge-resp { background: #FFF3E0; color: #b45f06; }
 
 /* ---------- Saisie ---------- */
 .fm-entete { display: flex; align-items: center; gap: 12px; margin-bottom: 12px; flex-wrap: wrap; }
 .fm-entete h2 { margin: 0; color: #3D1A6E; font-size: 1.15rem; flex: 1; min-width: 220px; }
-.fm-section { border: 1px solid #E2D8F0; border-radius: 12px; padding: 12px 14px 14px; margin: 0 0 14px; background: #fff; }
-.fm-section legend { padding: 0 8px; font-weight: 700; color: #5B2D8E; }
+.fm-section { border: 1px solid #E2D8F0; border-radius: 12px; padding: 0 14px 12px; margin: 0 0 14px; background: #fff; overflow: hidden; }
+.fm-section-titre { margin: 0 -14px 6px; padding: 10px 14px; background: #F3EEF9; border-bottom: 1px solid #E2D8F0; color: #5B2D8E; font-size: 0.95rem; font-weight: 700; }
 .fm-groupe h4 { margin: 10px 0 4px; font-size: 0.9rem; color: #7A4FB0; }
 .fm-champ { display: flex; flex-direction: column; gap: 4px; margin: 8px 0; }
 .fm-label { font-size: 0.82rem; font-weight: 600; color: #444; }
@@ -108,6 +110,10 @@
 .doc-cadre-titre { background: #F3EEF9; color: #5B2D8E; font-weight: 700; font-size: 9pt; padding: 1.6mm 2.5mm; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
 .doc-cadre > p { margin: 1.5mm 2.5mm; }
 
+/* En-tête / pied de page du document */
+.doc-entete-page { font-size: 8pt; color: #5B2D8E; border-bottom: 1px solid #5B2D8E; padding-bottom: 1.5mm; margin-bottom: 4mm; }
+.doc-pied-page { font-size: 8pt; color: #5B2D8E; border-top: 1px solid #5B2D8E; padding-top: 1.5mm; margin-top: 8mm; text-align: center; }
+
 /* ---------- Impression : seule la zone du document est imprimée ---------- */
 #doc-print-area { display: none; }
 @media print {
@@ -115,4 +121,6 @@
   body.impression-doc #doc-print-area, body.impression-doc #doc-print-area * { visibility: visible; }
   body.impression-doc #doc-print-area { display: block; position: absolute; top: 0; left: 0; width: 100%; }
   body.impression-doc #pd-print-area { display: none !important; }
+  /* à l'impression, l'en-tête et le pied de page sont portés par les marges de la page (voir @page) */
+  body.impression-doc .doc-entete-page, body.impression-doc .doc-pied-page { display: none; }
 }

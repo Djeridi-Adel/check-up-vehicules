@@ -12,7 +12,7 @@
   <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/docx@8.5.0/build/index.umd.js"></script>
 </head>
-<body>
+<body class="theme-violet">
 
   <header class="admin-header">
     <h1>🗂️ Administratif</h1>
@@ -27,10 +27,10 @@
 
     <div id="adm-app" class="hidden">
 
-      <nav class="adm-tabs" id="adm-tabs">
-        <button type="button" class="adm-tab-btn active" data-vue="planning">📅 Planning des dimanches</button>
-        <button type="button" class="adm-tab-btn" data-vue="formulaires">📝 Formulaires</button>
-      </nav>
+      <div class="onglets">
+        <button type="button" class="onglet active" data-vue="planning">📅 Planning dimanches</button>
+        <button type="button" class="onglet" data-vue="formulaires">📝 Documents</button>
+      </div>
 
       <!-- ===== Planning des dimanches ===== -->
       <section id="vue-planning">

@@ -19,7 +19,8 @@ export function initFormulaires(racine) {
         const b = el("button", { type: "button", class: "fm-carte" },
           el("span", { class: "fm-carte-icone", text: d.icone }),
           el("span", { class: "fm-carte-titre", text: d.titre }),
-          el("span", { class: "fm-carte-desc", text: d.description }));
+          el("span", { class: "fm-carte-desc", text: d.description }),
+          el("span", { class: "fm-badge" + (d.public.startsWith("Responsable") ? " fm-badge-resp" : ""), text: "👤 " + d.public }));
         b.addEventListener("click", () => ouvrir(d));
         return b;
       })));

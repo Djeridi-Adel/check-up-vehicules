@@ -20,6 +20,7 @@ export const grilleEvaluation = {
   icone: "📊",
   titre: "Grille d'évaluation de la manière de servir",
   description: "Évaluation annuelle de l'agent : critères notés de 1 à 4, objectifs et besoins de formation.",
+  public: "Chefs d'équipe",
   fichier: "Grille_Evaluation_Maniere_Servir",
   sujetMail: "Grille d'évaluation de la manière de servir",
 
