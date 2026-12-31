@@ -343,3 +343,15 @@
   opacity: 0.6;
   cursor: not-allowed;
 }
+/* ===== Suivi des signalements (pris en compte, atelier, réparé) ===== */
+.signalement-statut { font-size: .75rem; font-weight: 700; padding: 3px 9px; border-radius: 999px; white-space: nowrap; }
+.signalement-statut.pris    { background: #fff3e0; color: #e65100; }
+.signalement-statut.atelier { background: #fffde7; color: #f57f17; }
+.signalement-statut.resolu  { background: #e6f4ea; color: var(--success); }
+.signalement-resolu { opacity: .75; }
+.btn-actions-signalement { padding-top: 10px; }
+.btn-action-anomalie.fait { opacity: 1; box-shadow: inset 0 0 0 2px currentColor; }
+.btn-pris-en-compte.fait { background: #fff3e0; color: #e65100; }
+.btn-astech.fait         { background: #fffde7; color: #f57f17; }
+.btn-resoudre.fait       { background: #e6f4ea; color: var(--success); }
+.btn-action-anomalie:disabled { opacity: .45; cursor: default; }
